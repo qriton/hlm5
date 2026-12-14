@@ -4,8 +4,11 @@
 
 **Certified Knowledge Editing: Closed-Form Reachability Guarantees for Additive
 Edits to a Frozen Language Model.**
-Marius Dima (Qriton). Paper: [`paper/hlm5-paper.pdf`](paper/hlm5-paper.pdf) ·
-DOI [10.5281/zenodo.21258598](https://doi.org/10.5281/zenodo.21258598) (always the latest version; v1.1.0, 2026-10-02: [10.5281/zenodo.23103486](https://doi.org/10.5281/zenodo.23103486)) · arXiv link forthcoming.
+Marius Dima (Qriton) · 14 December 2026 · Paper version 1.2.0
+
+[Paper](paper/hlm5-paper.pdf) · [Two-column PDF](paper/hlm5-paper-twocol.pdf) · [LaTeX source](paper/v1.2.0/hlm5-paper-v1.2.0-source.zip) · [Figure guide](paper/v1.2.0/hlm5-sequential-figures.pdf) · [Study supplement](paper/v1.2.0/hlm5-sequential-supplement.zip)
+
+[Version 1.2.0 on Zenodo](https://doi.org/10.5281/zenodo.25190346) · [All versions](https://doi.org/10.5281/zenodo.21258598) · [Previous version 1.1.0](https://doi.org/10.5281/zenodo.23103486)
 
 HLM5 attaches a slot memory to a *frozen* decoder-only transformer and asks the
 reverse of the usual editing question: instead of installing a fact and checking
@@ -17,9 +20,13 @@ so single-token reachability is one-dimensional linear feasibility solvable in o
 pass over the head matrix. Every edit, forget, and rollback happens outside the
 trunk weights and emits a verifiable receipt.
 
-This repository is the self-contained bundle: the `hlm5` package, every experiment
-script, every result JSON the paper cites, the paper sources, and loader
-instructions for the released 1B checkpoint.
+## What changed in paper version 1.2.0
+
+We tested 1,000 sequential requests on 1,000 synthetic records. Direct HLM5 immediately matched 954 requests on the Qriton 1B model and 910 on the Qriton 3B model. Synthesis raised the counts to 1,000 and 983. Static logit bias matched every request under the same exact-prompt restriction. Section 8.10 distinguishes immediate matches from answers that became correct during later rounds.
+
+The research study used one schedule. The [supplement](paper/v1.2.0/hlm5-sequential-supplement.zip) provides aggregate tables and code to reproduce Figures 12–16. It supports checks of the reported totals and plots. It does not support replay of individual predictions.
+
+Appendix B corrects the interpretation of eight calibration prompts in the 17-fact study and the threshold comparison in the separate gate study. The mathematical results and original observations are unchanged. The version number applies to the paper. Model weights and the installed package are unchanged.
 
 ## Quickstart
 
@@ -88,7 +95,7 @@ case.
 Every row cites the JSON under [`results/`](results/) it is read from. The deployed
 pipeline is the certificate-governed 17-fact evaluation in
 `hlm5_1b_faithful_certdosed.json` (frozen 1B trunk, whitened degree-5 gate,
-threshold 0.95); 95% bootstrap CIs are over facts.
+threshold 0.95). The efficacy intervals use a bootstrap over facts. Locality is a count on eight calibration prompts.
 
 The 2026-08-10 exact-sign refresh reran all six certificate/dosing families with
 `eps: 0.0`, float64 certificate arithmetic, native float32 model forwards, and
@@ -104,25 +111,18 @@ promoted payload bytes.
 | Certificate-dosed efficacy | **0.765** (13/17), 95% CI [0.529, 0.941] | `hlm5_1b_faithful_certdosed.json` (`cert_naive` arm) |
 | + residual-synthesis rescue | **0.882** (15/17), 95% CI [0.706, 1.000] | `hlm5_1b_faithful_certdosed.json` (`cert_synth` arm) |
 | Global-boost dosing ablation | 0.529 (9/17) | `hlm5_1b_faithful_certdosed.json` (`global_repro` arm) |
-| Locality (neutral prompts) | **1.000** (8/8, bit-identical logits) | `hlm5_1b_faithful_certdosed.json` |
-| Paraphrase transfer | 0.020 (exact-key by design) | `hlm5_1b_faithful_certdosed.json` |
+| Locality (calibration prompts) | **8/8** unchanged score vectors | `hlm5_1b_faithful_certdosed.json` |
+| Paraphrase matches | 1/51 already correct at baseline, zero gate activations | `hlm5_1b_faithful_certdosed.json` |
 | Operating envelope, single key | 78.4% of 1,200 targets reachable | `cert_envelope_synth.json` |
 | Operating envelope, 60 keys | 79.4% ± 2.2% reachable | `cert_envelope_multikey.json` |
-| Readout-level synthesis rescue | 40/40 sampled unreachable targets flip (median β = 20) | `synth_verify.json`, `cert_envelope_synth.json` |
+| Readout-level synthesis rescue | First 40/40 unreachable targets in token ID order flip (median β = 20) | `synth_verify.json`, `cert_envelope_synth.json` |
 | No-tax (matched baseline vs. hybrid) | \|ΔPPL\| = 0.018% at 136M, 0.116% at 1B | `g2a_no_tax.json`, `g3a_no_tax.json`, `notax_params.json` |
-| Gate selectivity | perfectly separable (exact-key 1.0, all off-target 0.0); own-slot weight 0.9993 | `gate_roc.json`, `ownslot_weight_certdosed.json` |
+| Gate selectivity | 12/12 exact keys and 0/92 other prompts fired at each of seven tested thresholds | `gate_roc.json`, `ownslot_weight_certdosed.json` |
 | GPT-2 controlled study (incl. ROME) | HLM5 vs. logit-bias McNemar p = 6e-5; ROME re-impl 0.815/0.854, EasyEdit ref 0.972/0.771 | `gpt2_table1_v2.json`, `rome_gpt2.json`, `rome_easyedit_gpt2.json` |
 | Certificate predicts editors (CounterFact, gpt2-xl; **confirmatory**: 600 untouched records, five registered tests, Holm-corrected) | Required strength L vs paraphrase success: ROME ρ = −0.14 (p = 4.7e-4), MEMIT ρ = −0.18 (p = 7.8e-6); FT (dose margin) ρ = −0.18 (p = 6.6e-6). L vs neighbor log-odds lost against the unedited model: ROME ρ = +0.12 (p = 0.0035), MEMIT ρ = +0.11 (p = 0.005). Small effects: AUC 0.59 for flagging zero-paraphrase edits; neighbor flip rates do not differ. The earlier GRACE neighborhood line is withdrawn (it tracked the unedited model, not the edit) | `research/certificate_confirmatory/` (`confirm_analysis.json`); exploratory: `cert_vs_editors_analysis.json` |
 | Frozen public 3B portability (strict registered verdict) | **Valid FAIL:** 1,027/1,028 direct certificates survive ordinary BF16; 11/11 admitted faithful edits succeed; 0/69 off-support gates; 8/8 neutral outputs bit-identical | `e7_3b_result.json`, `e7_3b_verdict.json` |
 
-The reachability frontier is the honest core: a *global* edit strength overshoots
-the certified interval and silently fails reachable edits (0.529); the certified
-per-fact β★ flips exactly the certificate-reachable set (0.765); and residual
-synthesis rescues two of four remaining facts (0.882). Locality stays 1.000, with
-zero gradients and paraphrase transfer 0.020. A gate-matched static logit bias is
-stronger on efficacy (1.000) while matching generalization/locality; HLM5's value
-here is the a-priori admission test, certified dose, selective synthesis rescue,
-and audit trail, not raw editing power.
+A shared strength succeeded on 9 of 17 facts. Individual certified strengths succeeded on 13 and synthesis rescued two further facts. Static bias succeeded on all 17. All three HLM5 settings preserved every score on the eight calibration prompts. Static bias preserved their top predictions. The single matching paraphrase was already correct before editing. The certificate tests the feasibility of a proposed hidden-state change.
 
 The registered E7 adapter test used the pinned, frozen
 `HuggingFaceTB/SmolLM3-3B-Base` revision with no training and no attention
@@ -153,8 +153,7 @@ hlm5-release/
 
 ## Scripts → artifact → finding
 
-Every quantitative claim in the paper is produced by one of these scripts and
-lands in `results/`. Requirements legend: **CPU** runs without a GPU; **GPU**
+The table below covers the original experiments. Section 8.10 uses the [sequential supplement](paper/v1.2.0/hlm5-sequential-supplement.zip). Requirements legend: **CPU** runs without a GPU; **GPU**
 wants CUDA; **1B** needs the released baseline checkpoint; **hybrid** needs the
 co-trained checkpoint (download from HF like the baseline; see `models/README.md`);
 **136M** needs the unreleased 136M gate checkpoints; **GPT-2**/**GPT-2-XL**
@@ -171,7 +170,7 @@ local FineWeb uint16 shards supplied with `--val-bin`/`--train-bin`.
 | `run_1b_betastar.py` | `betastar.json` | 1B, GPU | beta-star selection lifts worst-case margin 1.08 -> 18.39 (~17x; +17.31 logits) |
 | `run_1b_synth_verify.py` | `synth_verify.json` | 1B, GPU | End-to-end rescue: 0/40 flip with `unit(W_y)`, 40/40 flip with synthesized r★ (median β = 20) |
 | `run_1b_headgeom_metrics.py` | `headgeom_metrics.json` | 1B, GPU | Reachability is head-geometry (norm-dependent), not a memory property |
-| `run_1b_gate_roc.py` | `gate_roc.json` | 1B, GPU | Gate perfectly separable: exact-key 1.0, every paraphrase/typo/other-relation 0.0 |
+| `run_1b_gate_roc.py` | `gate_roc.json` | 1B, GPU | 12/12 keys and 0/92 other prompts activated at each tested threshold |
 | `run_ownslot_weight.py` | `ownslot_weight_certdosed.json` | 1B, GPU | Own-slot softmax weight 0.9993 at the deployed 17-fact setting (gate fires 17/17) |
 | `run_1b_faithful_certdosed.py` | `hlm5_1b_faithful_certdosed.json` | 1B, GPU | **Deployed pipeline:** dosing ablation 0.529 → certified 0.765 → +synthesis 0.882, locality 1.000 |
 | `run_1b_faithful.py` | `hlm5_1b_faithful.json` | 1B, GPU | Source of the 0.529 global-boost row (dosing ablation; superseded by certdosed) |
@@ -235,30 +234,14 @@ producers that require external data.
 
 ## Determinism
 
-Every script seeds `torch` (and `random`) to **0** in its `main()`. The
-certificate machinery — envelope, β★, head geometry, gate ROC, own-slot weight,
-parameter counts — is **closed-form deterministic** given the frozen trunk:
-`run_1b_certificate.py`, `run_1b_envelope_multikey.py`, `run_1b_betastar.py`,
-`run_1b_headgeom_metrics.py`, `run_1b_gate_roc.py`, `run_ownslot_weight.py`,
-`run_notax_params.py`, and `verify_artifacts.py` recompute bit-for-bit. The
-efficacy/generalization/locality numbers are **single-seed** point estimates; the
-fact-level uncertainty is reported as **95% bootstrap CIs inside the artifacts**
-(e.g. the `[low, high]` triples in `hlm5_1b_faithful_certdosed.json` and
-`gpt2_table1_v2.json`), not as multi-seed spread.
+The paper reports single-seed studies. Bootstrap intervals over facts describe sampling variation within a study. They cannot estimate variation across runs. For shared controls, use the eight descriptive counts in Tables 4 and 12. The legacy intervals repeat the same eight-prompt result across facts.
 
 ## Honest status (read before citing)
 
 Adapted from [`results/RESULTS.md`](results/RESULTS.md); no inflation.
 
-- **Verified-real:** the certificate (envelope, β★, head reachability — it
-  correctly predicts the rare failures), residual-synthesis rescue (40/40, small
-  β), the perfectly-selective gate, exact-key spread injection (flip 1.000,
-  locality 1.000, zero gradients), the GPT-2 controlled study, and reference ROME.
-- **Narrow:** deployed efficacy on arbitrary 1B targets sits at the reachability
-  frontier (certified 0.765, global-boost ablation 0.529, +synthesis 0.882);
-  paraphrase transfer is ~0 (exact-key by design); a gate-matched logit bias is
-  stronger on efficacy and ties generalization/locality. The GPT-2
-  generalization advantage does *not* replicate on the 1B trunk.
+- **Readout study.** Synthesis recovered the first 40 tested unreachable targets. The separate 17-fact study recovered two of four direct failures.
+- **Scope.** The 1B gate did not fire on any of the 51 paraphrases in the 17-fact test. Agreement on calibration prompts does not establish accuracy on fresh questions.
 - **Confirmed, small:** the certificate-predicts-editors correlations on CounterFact
   (paraphrase: required strength L for ROME/MEMIT, dose margin for FT; neighbor
   margins: ROME/MEMIT) — registered and confirmed on 600 untouched records, with
@@ -277,33 +260,33 @@ Adapted from [`results/RESULTS.md`](results/RESULTS.md); no inflation.
   falsification experiment (E1–E8). Full head-to-head evaluation against MEMIT,
   MEND, and SERAC on standard benchmarks remains open.
 
-## Reproduce the paper
+## Reproduce the figures
+
+Run the following commands at the repository root to verify the archived measurements and regenerate the original figures with the corrected labels.
 
 ```bash
-python scripts/verify_artifacts.py     # assert every load-bearing number
-python scripts/make_figures.py         # data figures  -> paper/figures/
-python scripts/make_schematics.py      # schematic figures -> paper/figures/
-tectonic paper/hlm5-paper.tex          # compile the PDF
+python scripts/verify_artifacts.py
+python scripts/make_figures.py
+python scripts/make_schematics.py
+python paper/build.py --skip-docx
 ```
 
-`verify_artifacts.py` reads only JSONs already in `results/` and needs no
-checkpoint. The on-trunk scripts need the 1B checkpoint in `models/`.
+The [versioned files](paper/v1.2.0/) include the [complete set of figures](paper/v1.2.0/hlm5-v1.2.0-figures.zip) and a [standalone script for the seven corrected charts](paper/v1.2.0/hlm5-v1.2.0-revised-charts.zip). For Figures 12–16, extract the sequential supplement and run `python plot.py` inside it. The script uses NumPy and Matplotlib. No model weights are needed for plotting. To verify the downloadable files, run `shasum -a 256 -c SHA256SUMS` inside `paper/v1.2.0/`.
 
 ## Citing
 
 ```bibtex
-@article{dima2026certified,
+@misc{dima2026certified,
   title   = {Certified Knowledge Editing: Closed-Form Reachability Guarantees
              for Additive Edits to a Frozen Language Model},
   author  = {Dima, Marius},
   year    = {2026},
-  doi     = {10.5281/zenodo.21258598},
-  note    = {arXiv link forthcoming}
+  doi     = {10.5281/zenodo.25190346},
+  note    = {Preprint, version 1.2.0}
 }
 ```
 
-See also [`CITATION.cff`](CITATION.cff). The arXiv identifier will be filled in on
-submission (see [`RELEASING.md`](RELEASING.md)).
+See [CITATION.cff](CITATION.cff) for the preferred citation.
 
 ## License
 

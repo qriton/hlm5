@@ -19,7 +19,7 @@ stochastic element (the multi-key strip-plot jitter).
   fig-reachability-geometry  6.4 x 2.60 in   betastar.json, cert_envelope_synth.json
   fig-betastar               3.9 x 3.00 in   betastar.json
   fig-envelope-multikey      6.2 x 2.20 in   cert_envelope_multikey.json
-  fig-certdosed              6.2 x 3.10 in   hlm5_1b_faithful_certdosed.json
+  fig-certdosed              6.2 x 3.55 in   hlm5_1b_faithful_certdosed.json
   fig-certpredict            4.5 x 2.85 in   cert_counterfact_gpt2xl.jsonl,
                                              editors_counterfact_gpt2xl.jsonl
   fig-head-geometry          4.7 x 2.60 in   headgeom_metrics.json
@@ -158,163 +158,76 @@ def _finish(fig, stem):
 # FIGURE -- reachability geometry (two panels)     print width 6.4in
 # ==============================================================================
 def fig_reachability_geometry():
+    """Choose the median-width finite interval, then use an archived hard blocker."""
     bs = _load("betastar.json")
-    beta_star = bs["median_beta_star"]                 # 72.134
-    margin = bs["median_worst_margin_betastar"]        # 18.39
-
-    synth = _load("cert_envelope_synth.json")
-    ex = next(e for e in synth["residual_synthesis"]["examples"]
-              if e["token"] == " that")
-    blocker_a = ex["min_margin_unitWy"]                # -0.055
-
-    # illustration anchors for the feasible band around the measured medians
-    L, U = 42.0, 104.0
-
-    fig, axes = plt.subplots(1, 2, figsize=(6.4, 2.60))
-
-    # ---- panel (a): reachable target ----------------------------------------
-    ax = axes[0]
-    x = np.linspace(0, 130, 2)
-
-    s1 = margin / (beta_star - L)          # ascending line, crosses 0 at L
-    s2 = margin / (U - beta_star)          # descending line, crosses 0 at U
-    ax.plot(x, s1 * (x - L), color=TEAL, lw=1.8, zorder=3)
-    ax.plot(x, s2 * (U - x), color=BRICK, lw=1.8, zorder=3)
-    ax.plot(x, 60.0 - 0.253 * x, color=BRICK, lw=1.8, zorder=3)
-    ax.plot(x, 45.0 + 0.0 * x, color=STEEL, lw=1.8, zorder=3)
-
-    ax.axhline(0, color="black", lw=0.8, zorder=2)
-    ax.axvspan(L, U, color=TEAL, alpha=0.10, zorder=1)
-    ax.plot([beta_star, beta_star], [-40, margin], color=NAVY, lw=1.1,
-            ls="--", zorder=4)
-    ax.plot([beta_star], [margin], "o", color=NAVY, ms=6.5, zorder=6)
-
-    ax.annotate(
-        rf"$\beta^\star \approx {beta_star:.0f}$,  margin $= {margin:.1f}$",
-        xy=(beta_star - 1.5, margin + 2.0), xytext=(3, 68),
-        color=INK, fontsize=ANN, ha="left", va="center", zorder=7,
-        arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8,
-                        shrinkA=2, shrinkB=3))
-
-    ax.text(L - 3, -33, r"$L$", color=INK, fontsize=ANN,
-            ha="right", va="center")
-    ax.text((L + U) / 2, -33, r"feasible $(L,\,U)$", color=INK,
-            fontsize=ANN, ha="center", va="center")
-    ax.text(U + 3, -33, r"$U$", color=INK, fontsize=ANN,
-            ha="left", va="center")
-
-    ax.set_xlim(0, 130)
-    ax.set_ylim(-40, 80)
-    ax.set_xlabel(r"edit strength $\beta_{\mathrm{eff}}$")
-    ax.set_ylabel(r"competitor margin $m_{yj} = a_j + \beta_{\mathrm{eff}} b_j$"
-                  "  (logits)", fontsize=8)
-    ax.grid(True, axis="y")
-    _panel_tag(ax, "(a)")
-
-    # ---- panel (b): unreachable target (Cor. 1) ------------------------------
-    ax = axes[1]
-    x = np.linspace(0, 130, 2)
-    ax.plot(x, 0.030 + 0.00052 * x, color=STEEL, lw=1.6, zorder=3)
-    ax.plot(x, -0.020 + 0.00110 * x, color=STEEL, lw=1.6, zorder=3)
-    ax.plot(x, blocker_a - 0.00090 * x, color=BRICK, lw=2.0, zorder=4)
-
-    ax.axhline(0, color="black", lw=0.8, zorder=2)
-    ax.axhspan(-0.08, 0, color=BRICK, alpha=0.08, zorder=1)
-
-    ax.text(5, 0.062, r'target " that"', color=INK, fontsize=ANN,
-            ha="left", va="center")
-    ax.text(74, -0.0705, r"no feasible $\beta$: target certified unreachable",
-            color=INK, fontsize=ANN, ha="center", va="center", zorder=5)
-
-    ax.set_xlim(0, 130)
-    ax.set_ylim(-0.08, 0.07)
-    ax.set_xlabel(r"edit strength $\beta_{\mathrm{eff}}$")
-    ax.set_ylabel("worst competitor margin  (logits)")
-    ax.grid(True, axis="y")
-    _panel_tag(ax, "(b)")
-
-    fig.tight_layout(w_pad=2.0, rect=(0, 0, 1, 0.94))   # headroom for tags
-    return _finish(fig, "fig-reachability-geometry")
+    archive = _load("cert_envelope_synth.json")["envelope"]["per_target"]
+    finite = sorted((r for r in bs["per_target"] if r["U"] is not None),
+                    key=lambda r: (r["U"]-r["L"], r["target_id"]))
+    chosen = finite[len(finite)//2]
+    reach = next(r for r in archive if r["target_id"] == chosen["target_id"])
+    lo, hi, best = chosen["L"], chosen["U"], chosen["beta_star"]
+    reject = next(r for r in archive if r["token"] == " that")
+    a, b = reject["blocker_a"], reject["blocker_b"]
+    if not (reach["L"] == lo < best < hi == reach["U"] and a < 0 and b < 0):
+        raise ValueError("Invalid reachability example")
+    fig, (left, right) = plt.subplots(1, 2, figsize=(6.4, 2.60))
+    for ax in (left, right):
+        ax.set_xlim(0, 60)
+        ax.set_xticks(range(0,61,10))
+        ax.set_xlabel(r"Effective strength $\beta_{\rm eff}$")
+    left.set_ylim(0, 1)
+    left.set_yticks([])
+    left.spines["left"].set_visible(False)
+    left.axvspan(lo, hi, ymin=.16, ymax=.86, color=TEAL, alpha=.10)
+    left.hlines(.48, 0, 60, color=GREY, lw=.9)
+    left.hlines(.48, lo, hi, color=TEAL, lw=3)
+    left.plot([lo,hi],[.48,.48],"o",ms=6,mfc="white",mec=TEAL,mew=1.3)
+    left.plot(best,.48,"o",color=NAVY,ms=6,mec="white")
+    for x, label in ((lo, "L"), (hi, "U")):
+        left.text(x, .34, rf"$ {label}={x:.2f}$", ha="center", fontsize=ANN)
+    left.text((lo+hi)/2,.72,"Target ranks first",color=TEAL,fontsize=ANN,ha="center")
+    left.text(best,.56,rf"$\beta^\star={best:.2f}$",fontsize=ANN,ha="center",color=NAVY)
+    _panel_tag(left, '(a)  Target “'+reach["token"].strip()+'”')
+    x = np.array([0.,60.])
+    right.axhline(0,color=GREY,lw=.8)
+    right.plot(x,a+x*b,color=BRICK,lw=1.7)
+    right.plot(0,a,"o",ms=5,color=BRICK,clip_on=False)
+    right.set_ylim(-4.2,.35)
+    right.set_yticks([-4,-3,-2,-1,0])
+    right.grid(True,axis="y")
+    right.set_ylabel("Margin over comma (logits)")
+    right.text(4,-3.6,"Comma always ranks\nabove the target",fontsize=ANN,
+               va="bottom",ha="left",color=BRICK)
+    _panel_tag(right, '(b)  Target “'+reject["token"].strip()+'”')
+    fig.subplots_adjust(left=.04, right=.97, top=.86, bottom=.23,wspace=.35)
+    return _finish(fig,"fig-reachability-geometry")
 
 
-# ==============================================================================
-# FIGURE -- beta* worst-case margin curve          print width 3.9in
-#
-# The worst-case margin M(beta) = min_{j!=y} (a_j + beta b_j) is concave and
-# piecewise-linear (a min of competitor lines): it crosses 0 at the lower
-# reachability bound L (rising), peaks at beta* with margin*, and crosses 0
-# again at the upper bound U (falling). betastar.json stores only the four
-# medians (beta*, margin*, heuristic margin, gain) -- not per-fact a_j/b_j or
-# per-fact (L,U). We therefore plot the (L,U,beta*,margin*) piecewise-linear
-# envelope: the measured peak (beta*=72.1, margin*=18.39) with the feasible band
-# L=42/U=104 taken from the companion fig-reachability-geometry (same median
-# fact). The heuristic dose beta=1.05L+1 (the rule the run script compares
-# against) is marked on the rising edge at its measured median margin 1.08, and
-# the ~17x median margin ratio is annotated. No invented y-intercept, no invented
-# upper crossing.
-# ==============================================================================
 def fig_betastar():
-    bs = _load("betastar.json")
-    beta_star = bs["median_beta_star"]                  # 72.134
-    margin = bs["median_worst_margin_betastar"]         # 18.39
-    heur_margin = bs["median_worst_margin_heuristic"]   # 1.084
-    ratio = margin / heur_margin                        # ~17.0x
-
-    # feasible-band anchors, consistent with fig-reachability-geometry
-    L, U = 42.0, 104.0
-
-    fig, ax = plt.subplots(figsize=(3.9, 3.00))
-
-    # concave tent: (L,0) -> (beta*, margin*) -> (U,0), drawn only on [L,U]
-    xt = np.array([L, beta_star, U])
-    yt = np.array([0.0, margin, 0.0])
-    ax.plot(xt, yt, color=NAVY, lw=2.0, zorder=3)
-
-    ax.axvspan(L, U, color=TEAL, alpha=0.10, zorder=1)
-    ax.axhline(0, color="black", lw=0.8, zorder=2)
-    ax.plot([beta_star, beta_star], [0, margin], color=NAVY, lw=1.0,
-            ls="--", zorder=2)
-    ax.plot([beta_star], [margin], "o", color=NAVY, ms=6.5, zorder=6)
-
-    # L / U band edges on the zero line
-    for xb, lab, dx in ((L, r"$L$", -2.5), (U, r"$U$", 2.5)):
-        ax.plot([xb, xb], [-0.55, 0.55], color=GREY, lw=1.0, zorder=2)
-        ax.text(xb + dx, -1.9, lab, color=INK, fontsize=ANN,
-                ha="center", va="center")
-
-    ax.text(4, 23.0, rf"$\beta^\star \approx {beta_star:.0f}$,"
-                     rf"  margin $= {margin:.1f}$",
-            color=INK, fontsize=ANN, ha="left", va="center")
-
-    # heuristic dose beta=1.05L+1, placed on the rising edge at its measured
-    # median margin (1.08); slope of the rising segment sets the x position.
-    s_up = margin / (beta_star - L)
-    beta_heur = L + heur_margin / s_up
-    ax.plot([beta_heur], [heur_margin], "s", color=BRICK, ms=5.5, zorder=6)
-    ax.annotate("heuristic dose:\nmargin $= %.2f$" % heur_margin,
-                xy=(beta_heur + 0.6, heur_margin + 0.4), xytext=(6, 13.5),
-                color=INK, fontsize=ANN, ha="left", va="center",
-                arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8,
-                                shrinkA=2, shrinkB=3))
-
-    # ~17x median margin ratio over the heuristic (placed in the open interior)
-    ax.text(82.0, 6.0, f"{ratio:.0f}$\\times$\nmargin ratio", color=INK,
-            fontsize=ANN, ha="center", va="center")
-
-    ax.set_xlim(0, 118)
-    ax.set_ylim(-3, 26)
-    ax.set_xlabel(r"edit strength $\beta$")
-    ax.set_ylabel(r"worst-case margin $\min_{j \neq y}\,(a_j + \beta b_j)$",
-                  fontsize=8.5)
-    ax.grid(True, axis="y")
-
+    """Empirical cumulative distributions for the exact same reachable targets."""
+    rows = _load("betastar.json")["per_target"]
+    fig, ax = plt.subplots(figsize=(3.9,3.0))
+    y = np.arange(1,len(rows)+1)/len(rows)
+    for field,col,style,where,label in [
+        ("worst_margin_heuristic",STEEL,"--",(.20,.83),"Heuristic"),
+        ("worst_margin_beta_star",TEAL,"-",(.58,.27),"Grid search")]:
+        x = np.sort([r[field] for r in rows])
+        med = np.median(x)
+        ax.step(x,y,where="post",color=col,lw=1.6,ls=style,zorder=3)
+        ax.plot(med,.5,"o",color=col,ms=5,mec="white",mew=.7,zorder=4)
+        ax.text(*where,f"{label}\nMedian {med:.2f}",color=col,fontsize=ANN,
+                transform=ax.transAxes,ha="left",va="center")
+    ax.axhline(.5,ls=":",color=GREY,lw=.85)
+    ax.set_ylim(-.03,1.04)
+    ax.set_xlim(-2,48)
+    ax.set_yticks([0,.25,.5,.75,1],["0%","25%","50%","75%","100%"])
+    ax.set_ylabel("Targets at or below margin")
+    ax.set_xlabel("Worst competitor margin (logits)")
+    ax.grid(True,axis="x")
     fig.tight_layout()
-    return _finish(fig, "fig-betastar")
+    return _finish(fig,"fig-betastar")
 
 
-# ==============================================================================
-# FIGURE -- multi-key envelope strip plot           print width 6.2in
-# ==============================================================================
 def fig_envelope_multikey():
     mk = _load("cert_envelope_multikey.json")
     keys = mk["keys"]
@@ -367,102 +280,56 @@ def fig_envelope_multikey():
 # FIGURE -- per-fact certified dose windows          print width 6.2in
 # ==============================================================================
 def fig_certdosed():
+    """Link the three measured outcomes to individual facts in the appendix."""
     cd = _load("hlm5_1b_faithful_certdosed.json")
-    boost = cd["arms"]["global_repro"]["boost"]          # 102.8
-    facts = cd["per_fact"]
-
-    reachable = [r for r in facts if r["reachable"]]
-    unreachable = [r for r in facts if not r["reachable"]]
-    reachable.sort(key=lambda r: (_upper_bound(r), r["L"]))
-    unreachable.sort(
-        key=lambda r: (
-            not r.get("rescued", False),
-            r.get("beta_star_synth", math.inf),
-            r["L"],
-        )
-    )
-    order = reachable + unreachable
-    n_reach = len(reachable)
-
-    CAP = 140.0
-    fig, ax = plt.subplots(figsize=(6.2, 3.10))
-
-    for xi, r in enumerate(order):
+    boost = cd["arms"]["global_repro"]["boost"]
+    facts = sorted(cd["per_fact"],key=lambda r:r["i"])
+    fig,(ax,matrix)=plt.subplots(2,1,figsize=(6.2,3.55),sharex=True,
+                                 gridspec_kw={"height_ratios":[2.25,1]})
+    cap=125.
+    for i,r in enumerate(facts,1):
         if r["reachable"]:
-            u = _upper_bound(r)
-            top = min(u, CAP)
-            ax.plot([xi, xi], [r["L"], top], color=TEAL, lw=1.8,
-                    solid_capstyle="butt", zorder=3)
-            ax.plot(xi, r["L"], marker="_", ms=7, mew=1.4, color=TEAL,
-                    zorder=4)
-            if u <= CAP:
-                ax.plot(xi, u, marker="_", ms=7, mew=1.4, color=TEAL,
-                        zorder=4)
-            else:
-                ax.plot(xi, CAP - 1.0, marker="^", ms=5.5, color=TEAL,
-                        mec="white", mew=0.5, zorder=4)
-            ax.plot(xi, r["beta_star"], "o", color=TEAL, ms=5.5,
-                    mec="white", mew=0.7, zorder=5)
-            if u < boost:            # global boost overshoots U: no flip
-                ax.plot(xi, u + 6.0, "x", color=BRICK, ms=6.5, mew=1.8,
-                        zorder=5)
+            u=_upper_bound(r)
+            ax.vlines(i,r["L"],min(cap,u),color=TEAL,lw=1.55)
+            ax.plot(i,r["L"],"_",color=TEAL,ms=6)
+            ax.plot(i,min(u,cap),"^" if u>cap else "_",color=TEAL,ms=5)
+            ax.plot(i,r["beta_star"],"o",color=NAVY,ms=5.5,mec="white",mew=.6)
         else:
-            # inverted naive window (L > U): certified unreachable under unit(W_y)
-            ax.plot([xi, xi], [_upper_bound(r), r["L"]], color=GREY, ls=":", lw=1.3,
-                     zorder=3)
-            ax.plot([xi, xi], [_upper_bound(r), r["L"]], marker="o", ms=3.8, ls="none",
-                     mfc="white", mec=GREY, mew=1.0, zorder=4)
-            if r.get("rescued"):
-                ax.plot(xi, r["beta_star_synth"], "D", color=TEAL, ms=5.5,
-                        mec="white", mew=0.7, zorder=5)
-            else:
-                ax.plot(xi, min(r["beta_star"], CAP - 5), "x", color=BRICK,
-                        ms=6.5, mew=1.8, zorder=5)
-
-    ax.axhline(boost, color=BRICK, lw=1.3, ls="--", zorder=2)
-    ax.axvline(n_reach - 0.5, color="#aab2b8", lw=0.9, ls=(0, (4, 3)),
-               zorder=1)
-
-    # annotations (neutral ink) ------------------------------------------------
-    ax.text(14.6, 105.5, f"global boost ({boost:g})", color=INK,
-            fontsize=ANN, ha="center", va="bottom")
-    ax.text(14.7, 128.0, "synthesized $r^\\star$ dose ($\\diamond$)\n"
-            "no certificate ($\\times$)",
-            color=INK, fontsize=ANN, ha="center", va="center")
-    ax.text(-0.5, 141.5, r"$\uparrow$  $U$ exceeds axis (up to $\infty$)",
-            color=INK, fontsize=ANN, ha="left", va="center")
-
-    # per-fact callouts centred over their own columns, with thin leader lines
-    sat = next(r for r in reachable if r["target"] == " Saturn")
-    rom = next(
-        r for r in reachable if r["target"] == " Rome" and _upper_bound(r) > 60
-    )
-    for r in (sat, rom):
-        xi = order.index(r)
-        u = _upper_bound(r)
-        lab_y = u + 20.0
-        ax.plot([xi, xi], [u + 2.0, lab_y - 2.5], color=GREY, lw=0.7,
-                zorder=4)
-        ax.text(xi, lab_y, f'"{r["target"].strip()}"\n$U$ = {u:.1f}',
-                color=INK, fontsize=ANN, ha="center", va="bottom")
-
-    ax.set_xticks(range(len(order)))
-    ax.set_xticklabels([r["target"].strip() for r in order],
-                       rotation=55, ha="right")
-    ax.set_xlim(-0.9, 16.9)
-    ax.set_ylim(-5, 148)
-    ax.set_yticks(np.arange(0, 141, 20))
-    ax.set_ylabel(r"edit strength $\beta$")
-    ax.set_xlabel("edited fact (target token)")
-    ax.grid(True, axis="y")
-
-    fig.tight_layout()
+            ax.axvspan(i-.40,i+.40,color="#eff1f3",zorder=-1)
+            if r["rescued"]:
+                ax.plot(i,r["beta_star_synth"],"D",color=BRICK,ms=5.5,mec="white",mew=.6)
+    ax.axhline(boost,color=BRICK,lw=1,ls="--")
+    ax.text(.71,boost+2,f"Common strength {boost:g}",ha="left",va="bottom",
+            fontsize=ANN,color=BRICK,bbox=dict(facecolor="white",edgecolor="none",pad=.7))
+    ax.set_ylim(-6,132)
+    ax.set_yticks([0,25,50,75,100,125])
+    ax.set_ylabel(r"Edit strength $\beta$")
+    ax.grid(True,axis="y")
+    ax.tick_params(axis="x",bottom=False,labelbottom=False)
+    for m,c,t in (("o",NAVY,"Individual strength"),("D",BRICK,"Synthesis rescue"),
+                  ("^",TEAL,"Upper limit above 125")):
+        ax.plot([],[],m,color=c,ms=4.5,label=t)
+    ax.legend(loc="lower center",bbox_to_anchor=(.5,1.005),ncol=3,fontsize=7.6,
+              handlelength=.65,columnspacing=1.35)
+    series=[("Common","flip_global"),("Individual","flip_cert_naive"),
+            ("+ Synthesis","flip_cert_synth")]
+    for j,(label,key) in enumerate(series):
+        wins=[r[key] for r in facts]
+        for i,win in enumerate(wins,1):
+            matrix.plot(i,j,"o" if win else "x",ms=5.3,mew=1.25,color=TEAL if win else BRICK)
+        matrix.text(1.015,j,f"{sum(wins)}/{len(wins)}",ha="left",va="center",
+                    transform=matrix.get_yaxis_transform(),fontsize=ANN,fontweight="bold")
+    matrix.set_yticks(range(3),[x[0] for x in series])
+    matrix.set_ylim(2.5,-.5)
+    matrix.set_xticks(range(1,1+len(facts)))
+    matrix.set_xlim(.5,len(facts)+.5)
+    matrix.set_xlabel("Fact number in Appendix D")
+    matrix.tick_params(axis="y",length=0,pad=6)
+    matrix.spines["left"].set_visible(False)
+    fig.subplots_adjust(left=.164,right=.925,bottom=.155,top=.893,hspace=.095)
     return _finish(fig, "fig-certdosed")
 
 
-# ==============================================================================
-# FIGURE -- certificate difficulty predicts generalization   print width 4.5in
-# ==============================================================================
 def fig_certpredict():
     cert = {}
     for r in _load_jsonl("cert_counterfact_gpt2xl.jsonl"):
@@ -502,7 +369,7 @@ def fig_certpredict():
         ax.text(4.14, label_y[e], e, color=INK, fontsize=ANN,
                 ha="left", va="center")
 
-    ax.text(0.97, 0.955, rf"$n \approx {n_q}$ per quartile per editor",
+    ax.text(0.97, 0.955, rf"$n = {n_q}$ per quartile per editor",
             transform=ax.transAxes, color=INK, fontsize=ANN,
             ha="right", va="top")
 
@@ -557,7 +424,7 @@ def fig_head_geometry():
 #
 # ppl delta = (hybrid - baseline) / baseline * 100, per scale, read from the
 # G2a/G3a no-tax artifacts (cross-checked against notax_params.json val_ppl).
-# Both scales sit inside the paper's +/-0.12% "no perplexity tax" claim bound.
+# Only the two observed differences are plotted.
 # 136M: +0.018% (hybrid marginally worse); 1B: -0.116% (hybrid better).
 # ==============================================================================
 def fig_notax_delta():
@@ -570,12 +437,10 @@ def fig_notax_delta():
 
     scales = ["136M", "1B"]
     deltas = [pct(g2), pct(g3)]                          # +0.0184, -0.1158
-    band = 0.12                                          # paper's claim bound
 
     x = np.arange(2)
     fig, ax = plt.subplots(figsize=(3.8, 2.55))
 
-    ax.axhspan(-band, band, color=STEEL, alpha=0.16, zorder=1)
     ax.axhline(0, color="black", lw=0.8, zorder=3)
 
     for xi, d in zip(x, deltas):
@@ -588,8 +453,8 @@ def fig_notax_delta():
         ax.text(xi, d + off, f"{d:+.3f}%".replace("-", "−"),
                 color=INK, fontsize=ANN, ha="center", va=va, zorder=6)
 
-    ax.text(1.42, band, "$\\pm$0.12%\nclaim bound", color=INK, fontsize=ANN,
-            ha="right", va="bottom")
+    ax.text(.95,.94,"One seed per scale",transform=ax.transAxes,
+            color=INK,fontsize=ANN,ha="right",va="top")
 
     ax.set_xticks(x)
     ax.set_xticklabels(scales)
@@ -608,82 +473,57 @@ def fig_notax_delta():
 # FIGURE -- gate selectivity (two panels)             print width 6.4in
 # ==============================================================================
 def fig_gate_selectivity():
+    """Figure 7 uses the original category counts and discrete test settings."""
     gr = _load("gate_roc.json")
     stats = gr["category_stats"]
+    rates = gr["fire_rate_by_tau"]
+    # Preserve the archived field name. All eight generic prompts entered ZCA.
+    cats = [("Exact keys", "exact_key"), ("Paraphrases", "paraphrase"),
+            ("Other relations", "other_relation"), ("Typos", "typo"),
+            ("Calibration text", "random_heldout")]
+    keys = [k for _, k in cats]
+    n = [stats[k]["n"] for k in keys]
+    n_off = sum(n[1:])
+    tau = sorted(rates["exact_key"], key=float)
+    if any(set(rates[k]) != set(tau) for k in keys):
+        raise ValueError("Categories have different tested thresholds")
+    exact = [rates["exact_key"][t] for t in tau]
+    other = [sum(stats[k]["n"] * rates[k][t] for k in keys[1:]) / n_off
+             for t in tau]
+    # One row per category, one pair of unconnected markers per tested value.
+    fig, (counts, fire) = plt.subplots(1, 2, figsize=(6.4, 2.40),
+                                      gridspec_kw={"width_ratios": [0.87, 1.13]})
+    y = np.arange(len(cats))[::-1]
+    counts.barh(y, n, height=.54, color=[TEAL] + [STEEL]*3 + [GREY], zorder=2)
+    for at, amount in zip(y, n):
+        counts.text(amount+1, at, str(amount), ha="left", va="center", fontsize=ANN)
+    counts.set_yticks(y, [name for name, _ in cats])
+    counts.set_xticks([0, 10, 20, 30, 40])
+    counts.set_xlim(0, 43)
+    counts.set_xlabel("Number of prompts")
+    counts.grid(True, axis="x")
+    _panel_tag(counts, "(a)")
 
-    cats = [("exact key", "exact_key"),
-            ("paraphrase", "paraphrase"),
-            ("other relation", "other_relation"),
-            ("typo", "typo"),
-            ("random held-out", "random_heldout")]
-    n_off = sum(stats[k]["n"] for _, k in cats[1:])       # 92
-
-    tau_dep = 0.95                       # deployed operating threshold
-    tau_rec = gr["recommended_tau"]      # 0.5 (recommended, lighter reference)
-
-    fig, (axa, axb) = plt.subplots(
-        1, 2, figsize=(6.4, 2.40), gridspec_kw={"width_ratios": [1.15, 1.0]})
-
-    # ---- panel (a): max gate score by probe category -------------------------
-    ypos = np.arange(len(cats))[::-1]                     # exact key on top
-    for y, (name, key) in zip(ypos, cats):
-        v, n = stats[key]["max"], stats[key]["n"]
-        if v > 0:
-            axa.barh(y, v, height=0.55, color=TEAL, zorder=3)
-            axa.text(v - 0.03, y, f"{v:.2f} (n = {n})", color="white",
-                     fontsize=ANN, ha="right", va="center", zorder=4)
-        else:
-            axa.text(0.02, y, f"{v:.2f} (n = {n})", color=INK,
-                     fontsize=ANN, ha="left", va="center", zorder=4)
-
-    # recommended tau: lighter secondary reference
-    axa.axvline(tau_rec, color=GREY, lw=1.0, ls=(0, (3, 3)), zorder=2)
-    axa.text(tau_rec + 0.03, 2.5, rf"$\tau = {tau_rec:g}$ (rec.)", color=GREY,
-             fontsize=ANN, ha="left", va="center")
-    # deployed tau: primary reference
-    axa.axvline(tau_dep, color=BRICK, lw=1.2, ls="--", zorder=2)
-    axa.text(tau_dep - 0.02, -0.62, rf"deployed $\tau = {tau_dep:g}$",
-             color=INK, fontsize=ANN, ha="right", va="center")
-
-    axa.set_yticks(ypos)
-    axa.set_yticklabels([name for name, _ in cats])
-    axa.set_ylim(-0.85, 4.6)
-    axa.set_xlim(0, 1.05)
-    axa.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
-    axa.set_xlabel("max gate score")
-    axa.grid(True, axis="x")
-    _panel_tag(axa, "(a)")
-
-    # ---- panel (b): fire rate vs threshold -----------------------------------
-    frt = gr["fire_rate_by_tau"]
-    taus = sorted(float(t) for t in frt["exact_key"])
-    exact = [frt["exact_key"][f"{t:g}"] for t in taus]
-    off = [max(frt[k][f"{t:g}"] for _, k in cats[1:]) for t in taus]
-
-    axb.axvline(tau_dep, color=BRICK, lw=1.0, ls="--", alpha=0.7, zorder=1)
-    axb.text(tau_dep - 0.02, 0.5, r"deployed $\tau$", color=BRICK,
-             fontsize=ANN, ha="right", va="center", rotation=90)
-
-    axb.plot(taus, exact, color=TEAL, marker="o", ls="-", lw=1.7,
-             ms=4.5, mec="white", mew=0.6, zorder=4)
-    axb.plot(taus, off, color=BRICK, marker="s", ls="--", lw=1.5,
-             ms=4.0, mec="white", mew=0.6, zorder=3)
-
-    axb.text(0.42, 0.915, "exact key", color=INK, fontsize=ANN,
-             ha="center", va="center")
-    axb.text(0.42, 0.085, f"all off-target probes (n = {n_off})", color=INK,
-             fontsize=ANN, ha="center", va="center")
-
-    axb.set_xlim(0, 1.0)
-    axb.set_ylim(-0.06, 1.09)
-    axb.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
-    axb.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
-    axb.set_xlabel(r"gate threshold $\tau$")
-    axb.set_ylabel("fire rate")
-    axb.grid(True, axis="y")
-    _panel_tag(axb, "(b)")
-
-    fig.tight_layout(w_pad=2.0, rect=(0, 0, 1, 0.93))   # headroom for tags
+    tested = list(map(float, tau))
+    fire.axvline(.95, color=GREY, ls="--", lw=.9, zorder=1)
+    fire.scatter(tested, exact, color=TEAL, marker="o", s=21, zorder=4)
+    fire.scatter(tested, other, color=BRICK, marker="s", s=17, zorder=4)
+    fire.text(.48, .85, f"Exact keys  (n = {n[0]})", ha="center",
+              va="center", fontsize=ANN, color=TEAL)
+    fire.text(.48, .15, f"Other prompts  (n = {n_off})", ha="center",
+              va="center", fontsize=ANN, color=BRICK)
+    fire.text(.92, .50, "Deployed", rotation=90, ha="right", va="center", fontsize=ANN)
+    fire.set_xlim(.00, 1.0)
+    fire.set_ylim(-.085, 1.085)
+    # Stagger the two closest tick labels without changing the horizontal scale.
+    fire.set_xticks(tested, [("\n" if t == .10 else "") + f"{t:.2f}"
+                             for t in tested], fontsize=7.5)
+    fire.set_yticks([0, .5, 1], ["0%", "50%", "100%"])
+    fire.set_xlabel("Tested threshold")
+    fire.set_ylabel("Activation rate")
+    fire.grid(True, axis="y")
+    _panel_tag(fire, "(b)")
+    fig.subplots_adjust(left=.18, right=.985, bottom=.31, top=.88, wspace=.66)
     return _finish(fig, "fig-gate-selectivity")
 
 
@@ -719,8 +559,8 @@ def fig_frontier():
 
     display = {
         "HLM5": "HLM5", "LogitBias": "logit-bias", "FT-full": "FT-full",
-        "FT-L": "FT-L", "RAG": "RAG (eff 0.67)", "ROME": "ROME",
-        "ROME (EasyEdit)": "ROME\n(EasyEdit)",
+        "FT-L": "FT-L", "RAG": "RAG (eff 0.67)", "ROME": "ROME (18)",
+        "ROME (EasyEdit)": "EasyEdit\nROME (12)",
     }
     # per-method label placement: (dx, dy, ha, va) -- offsets keep labels off
     # their own CI whiskers and off neighbouring points.
@@ -731,7 +571,7 @@ def fig_frontier():
         "FT-L": (0.0, -0.062, "center", "top"),
         "RAG": (0.0, 0.050, "center", "bottom"),
         "ROME": (-0.018, 0.0, "right", "center"),
-        "ROME (EasyEdit)": (0.0, -0.055, "center", "top"),
+        "ROME (EasyEdit)": (0.005, -0.06, "center", "top"),
     }
     emphasis = "HLM5"
 
@@ -747,19 +587,18 @@ def fig_frontier():
                         yerr=[[lm - llo], [lhi - lm]],
                         fmt="none", ecolor=GREY, elinewidth=0.9,
                         capsize=2.2, capthick=0.9, zorder=3)
-        ax.plot(gm, lm, "o", color=col, ms=ms, mec="white", mew=0.9,
+        ax.plot(gm, lm, "D" if m.startswith("ROME") else "o", color=col, ms=ms, mec="white", mew=0.9,
                 zorder=5 if is_hero else 4)
         dx, dy, ha, va = lab[m]
         fw = "bold" if is_hero else "normal"
         ax.text(gm + dx, lm + dy, display[m], color=INK, fontsize=ANN,
                 ha=ha, va=va, fontweight=fw, zorder=6)
 
-    # empty upper-right corner: the message sits in the vacant region itself
-    ax.text(0.83, 0.95, "empty corner:\nno method is both\ngeneral and local",
-            color=GREY, fontsize=ANN, ha="center", va="center", zorder=2)
+    ax.text(.975,.993,"GPT-2 (124M)",transform=ax.transAxes,ha="right",
+            va="top",color=INK,fontsize=ANN)
 
-    ax.set_xlim(0.15, 1.05)
-    ax.set_ylim(0.0, 1.06)
+    ax.set_xlim(0.15, 1.08)
+    ax.set_ylim(0.0, 1.10)
     ax.set_xticks(np.arange(0.2, 1.01, 0.2))
     ax.set_yticks(np.arange(0.0, 1.01, 0.2))
     ax.set_xlabel("paraphrase generalization")

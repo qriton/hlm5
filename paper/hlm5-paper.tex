@@ -1,13 +1,5 @@
 \documentclass[11pt]{article}
 
-% ---------------------------------------------------------------------------
-% HLM5: Certified Knowledge Editing
-%   (Closed-form reachability guarantees for additive edits to a frozen LM)
-% arXiv-style single-column preprint. Compiles on Overleaf out of the box.
-% Figures are vector PDFs under figures/; every quantitative claim traces to a
-% measured artifact under results/ in this repository (artifact file names are
-% quoted in the table and figure captions).
-% ---------------------------------------------------------------------------
 
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm}
@@ -39,56 +31,54 @@
 \newcommand{\Dh}{\mathcal{D}_H}
 \newcommand{\Dr}{\mathcal{D}_R}
 
-\title{\textbf{Certified Knowledge Editing: Closed-Form Reachability\\
- Guarantees for Additive Edits to a Frozen Language Model}}
+\title{\textbf{Certified Knowledge Editing:\\
+Closed-Form Reachability Guarantees for\\
+Additive Edits to a Frozen Language Model}}
 
 \author[1]{Marius Dima}
 \affil[1]{Qriton \quad \texttt{marius.dima@qriton.com}}
-\date{}
+\date{\small Version 1.2.0 \quad 14 December 2026 \quad \href{https://doi.org/10.5281/zenodo.25190346}{doi:10.5281/zenodo.25190346}}
+\hypersetup{pdftitle={Certified Knowledge Editing: Closed-Form Reachability Guarantees for Additive Edits to a Frozen Language Model},
+pdfauthor={Marius Dima},pdfsubject={HLM5, version 1.2.0, doi:10.5281/zenodo.25190346}}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Knowledge edits to language models are validated only after the fact. We study
-the reverse contract: a certificate, computed \emph{before} the edit, of which
-edits can succeed. HLM5 attaches a slot memory to a frozen decoder-only
-transformer: a hidden-state query selects slots through a hard cosine gate and
-adds the value to the pre-head representation. Gate and read see only the
-unperturbed hidden state, so logits are affine in the edit strength and
-single-token reachability is one-dimensional linear feasibility: a closed-form
-certificate, one pass over the head matrix, accepting or refusing each edit in
-advance. On a frozen $1$B trunk, $78.4\%$ of $1{,}200$ single-token targets
-are reachable at a novel-entity key---$79.4\%\pm2.2\%$ (mean $\pm$ SD) across
-$60$ keys---and readout-level residual synthesis rescues $40/40$ sampled
-unreachable targets (median $\beta=20$). The certificate also \emph{doses}
-each edit: a global strength overshoots the certified interval, silently
-failing reachable edits (efficacy $0.529$); the certified $\beta^{\star}$
-flips exactly the certificate-reachable set ($0.765$); synthesis rescues two
-of the remaining four ($0.882$)---at off-support locality $1.000$, zero
-gradients, paraphrase transfer $0.020$. A gate-matched static logit bias is
-stronger on efficacy ($1.000$) and matches the dosed pipeline on generalization
-and locality: the value is the a-priori admission test, certified dose,
-synthesis rescue, and audit trail, not raw editing power. On CounterFact,
-pre-edit certificate difficulty predicts how well ROME, MEMIT, and fine-tuning
-edits transfer to paraphrases and how far they erode neighboring facts'
-margins; a registered confirmatory run on $600$ untouched records confirms all
-five tests after Holm correction, with small effects ($|\rho|=0.11$--$0.18$).
-Fine-tuning generalizes
-only by collapsing locality; HLM5 is a zero-gradient, certificate-gated,
-exact-key editor whose every operation emits a verifiable receipt. Full
-head-to-head evaluation against MEMIT, MEND, and SERAC on standard benchmarks
-remains open.
+Can an edit make a chosen token the top prediction of a frozen language
+model? HLM5 adds a retrieved value to the hidden state before the output
+layer. Retrieval and gating use the unmodified state. For a fixed read,
+logit margins are affine in edit strength. One pass over the output
+matrix gives the interval of strengths that make the target win or shows
+that none exists along that direction.
+Across $60$ prompts on a frozen $1$B model, mean reachability was
+$79.4\%$ (SD $2.2$ percentage points). Synthesizing a direction rescued
+$40/40$ sampled failures in a readout-only test. In a separate $17$-fact
+memory, a common strength achieved $9/17$ targets, individual certified
+strengths $13/17$, synthesis $15/17$ and static logit bias $17/17$.
+On $1{,}000$ sequential requests over synthetic records, direct HLM5
+matched $954$ immediately on Qriton $1$B and $910$ on $3$B. Synthesis
+raised these counts to $1{,}000$ and $983$. Static bias matched all
+requests on both models. All three methods used exact routing and
+gained no matches on $2{,}000$ rewordings. Full fine-tuning with review
+gained $686$ and $994$ matches but changed the top prediction on
+$1{,}815$ and $1{,}905$ of $2{,}100$ controls, respectively.
+On CounterFact, certificate features predict paraphrase transfer and
+changes in neighboring margins for several editors. A registered study
+on $600$ further records confirms all five tests after Holm correction,
+with small effects ($|\rho|=0.11$--$0.18$).
+HLM5 supports pre-edit feasibility checks, reversible changes and verifiable
+receipts without updating model weights. A direct comparison with MEMIT,
+MEND and SERAC on standard benchmarks remains open.
 \end{abstract}
 
 \section{Introduction}
 
 Post-hoc knowledge editing asks how to install a new fact into a trained model so
 that the edit (i) takes effect, (ii) does not disturb unrelated behavior, (iii)
-can be reversed, and (iv) can be audited. Today these properties are
-established, if at all, only \emph{after} the edit is installed; we
-instead ask for an \emph{a-priori certificate} that an edit will take and stay local,
-and treat a failed certificate as a first-class, audited refusal. Fine-tuning and parameter-efficient
+can be reversed, and (iv) can be audited. We ask whether we can establish in advance which single-token changes an edit can achieve.
+We test the effect on other prompts separately and record refusals for review.
+Fine-tuning and parameter-efficient
 tuning install facts by gradient descent, mixing them into trained parameters so
 that locality and reversibility must be re-checked per
 edit. Retrieval keeps the trunk fixed but installs knowledge in a prompt-assembly
@@ -107,9 +97,8 @@ only on the unperturbed hidden state, the perturbed logits are affine in the
 scalar edit strength $\beta$. Reachability of a single-token target then reduces
 to one-dimensional linear feasibility, which we solve in closed form. The result
 is a certificate---computable before injection---that labels each target as
-reachable or unreachable under the deployed configuration. Editing becomes an
-admission test with an a-priori guarantee, not a gradient step whose locality is
-audited after the fact.
+reachable or unreachable under the deployed configuration. The certificate concerns the target at the chosen prompt.
+The effect on other inputs depends on whether their gates open.
 
 HLM5 is also the certified fragment of a broader ``energy language'' program that
 treats memory slots as attractor basins to be surveyed, injected, strengthened,
@@ -129,13 +118,18 @@ operator set on a real co-trained memory, in Section~\ref{sec:energyops}.
   advance at the reference key, stable at $79.4\%\pm2.2\%$ reachable across $60$
   diverse keys---and residual synthesis rescues all $40$ sampled unreachable
   targets in a readout-level verification (Section~\ref{sec:envelope}).
-  \item \textbf{A zero-tax co-training result (Section~\ref{sec:notax}).} Under a
+  \item \textbf{A matched co-training comparison (Section~\ref{sec:notax}).} Under a
   matched-pair protocol, adding the memory module changes validation perplexity by
   $+0.018\%$ at $136$M and $-0.116\%$ at $1$B.
   \item \textbf{A governed update contract (Sections~\ref{sec:setup}--\ref{sec:results}).}
   Injection, tamper-evident receipts, edit, forget, and an exact off-support
   fallback are evaluated as first-class behaviors, with measured boundaries
   reported alongside the successes.
+  \item \textbf{Sequential correction and retention (Section~\ref{sec:sequence}).}
+  On two Qriton checkpoints we compare direct and synthesized edits,
+  static bias and last-block and full fine-tuning with and without review.
+  Pairing each record's last update with its final prediction separates
+  immediate success from matches observed only at the end.
 \end{enumerate}
 
 The scope is deliberately narrow. Edits are single-token and
@@ -360,12 +354,12 @@ $h$; sufficiency is the $\beta$-feasibility test of Section~\ref{sec:theory}.
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.72\linewidth]{figures/fig-head-geometry.pdf}
-\caption{Head-reachability is a property of the output head, not the memory. The
-head-reachable fraction of the vocabulary varies sharply across output-embedding
-norm deciles ($30.7\%$ in the lowest decile, $2.7$--$6.7\%$ in the middle, rising
-again at high norm), around an overall $10.27\%$; unreachable tokens sit a median
-of $6{,}472$ ranks from their own nearest neighbor. Measured on the frozen $1$B
-trunk (\texttt{headgeom\_metrics.json}).}
+\caption{Output geometry on the frozen $1$B model. For each token we rank
+all vocabulary rows by their dot product with its own output embedding.
+The token itself ranks first for $10.27\%$ of the vocabulary. The bars
+show this fraction by embedding norm decile. Among tokens that do not
+rank first, the median self-rank is $6{,}472$
+(\texttt{headgeom\_metrics.json}).}
 \label{fig:headgeom}
 \end{figure}
 
@@ -391,9 +385,10 @@ residual stream nor the attention state---so within a forward pass it cannot
 affect other positions' hidden states; under generation, later positions are
 affected only through the emitted token, and each per-position guarantee is
 conditional on its realized prefix. Feasibility is stated in
-$\beta_{\mathrm{eff}}=\beta\,g(q)$; it transfers to the deployed dial $\beta$
-exactly when the gate fires at the key ($g(q)\ge\tau>0$), which the measured gate
-selectivity guarantees at exact keys (\S\ref{sec:envelope}).
+$\beta_{\mathrm{eff}}=\beta\,g(q)$. When $g(q)>0$, dividing the
+effective strengths by the realized gate score gives the corresponding
+settings of $\beta$. The gate opened at the exact keys in the experiment
+of Figure~\ref{fig:gate}.
 
 \begin{lemma}[Margins are affine in edit strength]
 \label{lem:affine}
@@ -454,25 +449,25 @@ $\bar r$ before any injection.
 also unreachable when the interval is empty ($L\ge U$) with no single hard
 blocker. In the $1$B operating envelope (\S\ref{sec:envelope}), $229$ of the
 $259$ certified-unreachable targets at the reference key trip the hard-blocker
-clause and the remaining $30$ are refused by an empty interval. For example the target
-token ``\,that'' is blocked by the high-frequency competitor ``,'': under the deployed
-value $v=\unit(W_y)$ its worst-case competitor margin is negative ($-0.055$) with
-non-positive slope, so no finite $\beta_{\mathrm{eff}}\ge0$ flips it and the certificate
-refuses it in advance---while residual synthesis (\S\ref{sec:synth}) restores a positive
-margin ($+0.42$) and rescues it (Figure~\ref{fig:reach}).
+clause and the remaining $30$ are refused by an empty interval. For the target token “\,that”, the logit margin over the comma
+is approximately $-0.4414-0.05516\,\beta_{\mathrm{eff}}$ under
+$v=\unit(W_y)$. It stays negative for every nonnegative strength
+(Figure~\ref{fig:reach}). Synthesis changes the direction of the write.
+The minimum slope over competitors for the synthesized direction is
+approximately $+0.303$ (\S\ref{sec:synth}).
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.98\linewidth]{figures/fig-reachability-geometry.pdf}
-\caption{The certificate is one-dimensional linear feasibility
-(Proposition~\ref{prop:reach}, Corollary~\ref{cor:unflip}). Each line is a competitor
-margin $m_{yj}(\beta_{\mathrm{eff}})=a_j+\beta_{\mathrm{eff}}b_j$; the target wins where
-all lie above zero. \textbf{(a)}~A reachable target: the feasible interval $(L,U)$ is
-non-empty and $\beta^{\star}$ maximizes the worst-case margin (values from
-\texttt{betastar.json}). \textbf{(b)}~An unreachable target (``\,that'', blocked by
-``,''): a competitor with $a_j\le0,\ b_j\le0$ stays below zero for every
-$\beta_{\mathrm{eff}}$, so the certificate refuses it before injection. Representative
-competitor lines drawn to scale around the measured operating point.}
+\caption{Two examples at the reference key.
+\textbf{(a)} For “\,players”, the target ranks first between the open
+bounds $17.95$ and $48.15$. The grid search selects $24.19$.
+This example has the median interval width among the $83$ reachable
+targets with finite upper bounds.
+\textbf{(b)} For “\,that”, the margin over the comma is negative and
+decreases with strength. The line uses the recorded intercept and slope.
+Values come from \texttt{betastar.json} and
+\texttt{cert\_envelope\_synth.json}.}
 \label{fig:reach}
 \end{figure}
 
@@ -488,13 +483,13 @@ slot $i$ absent, while a tombstone record persists in the audit log.
 At any position where $\max_i s_i(q)<\tau$, \eqref{eq:hook} gives $g(q)=0$, hence
 $h'=h$ and $z'=z$: the distribution is identical to the frozen trunk.
 \end{lemma}
-\noindent This is an immediate consequence of the hard gate rather than a deep
-result; we state it to make the fallback explicit. Whole-sequence locality on
-$\Dh$ follows \emph{only if} no held-out query enters the support region
-$S_\tau=\{q:\max_i s_i(q)\ge\tau\}$. We do not prove this; we \emph{measure} it
-(zero off-support changes, Section~\ref{sec:spread}), and distinguish the
-per-position by-construction fact (Lemma~\ref{lem:offsupport}) from the measured
-whole-sequence locality.
+\noindent The lemma applies at one position. If the gate stays closed at
+every position of a sequence, the frozen model's predictions are preserved
+throughout. Whether a new query enters
+$S_\tau=\{q:\max_i s_i(q)\ge\tau\}$ is an empirical question.
+Sections~\ref{sec:envelope} and~\ref{sec:spread} report tests at the last
+position of specified prompts. They do not establish preservation at all
+positions in arbitrary text.
 
 \begin{conjecture}[Multi-slot rescue]
 \label{conj:multi}
@@ -521,8 +516,7 @@ baseline checkpoint; no gradient steps are taken for any fact. The $17$-fact
 set used throughout the deployed $1$B studies is listed in
 Table~\ref{app:facts} (Appendix).
 
-\paragraph{Compute.} Pretraining ran on the Leonardo Booster GPU partition
-(CINECA; $4\times$A100-64GB nodes) under a EuroHPC AI Factory allocation, in
+\paragraph{Compute.} Pretraining used EuroHPC AI Factory resources in
 bf16 with periodic validation
 and checkpointing; each $1$B arm trained for $153{,}000$ steps at effective
 batch $128\times1024$ tokens ($\approx20$B
@@ -533,16 +527,23 @@ step $149{,}999$ (hybrid; \texttt{notax\_params.json}). The certificate,
 envelope, and editing studies ran on a single RTX~4000~Ada (20\,GB)
 workstation.
 
-\paragraph{Metrics.} We adopt the editing literature's axes and give the
-correspondence to our measured quantities in Table~\ref{tab:crosswalk}.
-Off-support locality is measured as argmax preservation on held-out prompts:
-$8$ neutral prompts per fact at $1$B ($136$ prompt--fact checks over $17$ facts)
-and the other facts' key prompts ($23$ per fact) in the GPT-2 study. All
-reported numbers are single-seed; sampling uncertainty over facts is reported as
-bootstrap $95\%$ confidence intervals ($2{,}000$ resamples) in
-Tables~\ref{tab:main}, \ref{tab:gpt2}, and~\ref{tab:trunk}, with printed
-interval endpoints rounded outward to two decimals, while seed-to-seed
-variance is deferred to E6 (Section~\ref{sec:limits}).
+\paragraph{Metrics.} Table~\ref{tab:crosswalk} defines the measures.
+In the $1$B experiment at $\tau=0.95$, all $17$ facts share one memory.
+For each HLM5 configuration we compare the full next-token logits with
+the frozen model on eight distinct neutral prompts. All eight contributed
+to estimating the whitening transform. They are calibration controls.
+The static logit bias uses the same controls and records only the top
+prediction. Retrieval prepends a different fact for each comparison.
+The loose-gate $1$B and GPT-2 studies edit one fact at a time and use the
+other facts' prompts as controls.
+
+\paragraph{Uncertainty.} All studies use a single seed. Where shown,
+$95\%$ bootstrap intervals use $2{,}000$ resamples of facts
+(Tables~\ref{tab:main}, \ref{tab:gpt2} and~\ref{tab:trunk}).
+The shared-memory control result is one count over eight prompts per
+configuration. We report it descriptively. Resampling the same result
+across the $17$ facts would give a spurious zero-width interval.
+Seed variation remains open (E6, Section~\ref{sec:limits}).
 
 \begin{table}[t]
 \centering
@@ -553,16 +554,16 @@ Canonical axis & Our quantity & Definition \\
 \midrule
 Efficacy / reliability & flip rate & fraction of $K$ facts whose post-edit argmax is the target \\
 Generalization & paraphrase rate & fraction of paraphrases of $x$ that yield the target \\
-Locality (off-support) & holdout changes & argmax changes on held-out text between detached/attached memory \\
+Locality (off-support) & control changes & changes in the top prediction on specified control prompts \\
 Locality (on-support) & \emph{(pending)} & neighborhood specificity; not yet measured (Section~\ref{sec:limits}) \\
 Reversibility & edit/forget + others-intact & edit flips to a new target; forget reverts; others preserved \\
 Cost & gradient steps & optimization steps required per fact ($0$ for HLM5) \\
 Auditability & receipt & replay-verifiable, tamper-evident record per operation \\
 \bottomrule
 \end{tabular}
-\caption{Crosswalk between the standard editing axes and the quantities measured
-here. ``On-support'' neighborhood specificity is a recognized locality test we do
-not yet run; ``holdout changes'' measures only off-support locality.}
+\caption{Measures used in the editing studies. The control sets vary by
+protocol. The shared-memory experiment uses eight calibration prompts.
+On-support neighborhood specificity for HLM5 remains open.}
 \label{tab:crosswalk}
 \end{table}
 
@@ -571,14 +572,14 @@ not yet run; ``holdout changes'' measures only off-support locality.}
 
 \paragraph{The operating envelope, not a binary verdict.}
 Section~\ref{sec:theory} certifies a target as reachable or not; for deployment we
-report the full feasible interval and a risk label. Throughout this section we
-work at the exact key, where the measured gate score is $1.00$ (so
-$\beta_{\mathrm{eff}}=\beta$; Figure~\ref{fig:gate}) and the temperature-softmax
-read concentrates on the injected slot (measured own-slot weight $0.9993$ at
-$T=0.1$, $K=17$; \texttt{ownslot\_weight\_certdosed.json}), so
-slopes are computed directly against the slot value: the certificate is exact in
-$(\beta_{\mathrm{eff}},\bar r)$ and inherits at most this concentration error
-here. With the deployed value
+report the full feasible interval and a risk label. At the tested exact keys, the gate score rounds
+to $1.00$. The $17$-fact memory assigns a measured weight of $0.9993$ to
+the selected slot at $T=0.1$ (\texttt{ownslot\_weight\_certdosed.json}).
+The single-direction calculation below uses the slot value. The exact
+statement in Section~\ref{sec:theory} uses the realized read $\bar r$
+and effective strength $\beta_{\mathrm{eff}}$. We check the resulting
+predictions through the full memory in Section~\ref{sec:controlled}.
+With the deployed value
 $v=\unit(W_y)$ and slope $b_j=(W_y-W_j)^{\top}v$, the feasible edit strengths form
 $(L,U)$ with $L=\max(0,\max_{b_j>0}-a_j/b_j)$ and $U=\min_{b_j<0}-a_j/b_j$. To each
 edit we attach the interval $(L,U)$, the chosen $\beta$, the slack $U-L$, the
@@ -588,8 +589,8 @@ $a_j\le0,\ b_j\le0$). Measured on the frozen $1$B trunk over $1{,}200$ word-like
 single-token targets---leading-space single tokens whose text is purely
 alphabetic with at least three letters; the first $1{,}200$ such token ids---at
 a novel-entity key (Table~\ref{tab:envelope}), $78.4\%$ are
-reachable ($74.0\%$ safe) and $21.6\%$ unreachable, with median reachable slack
-$30.2$. The envelope is computed before any injection, from $W$ and $h$ in one
+reachable ($74.0\%$ safe) and $21.6\%$ unreachable, with median slack $30.2$ among the $83$
+reachable targets with a finite upper bound. The envelope is computed before any injection, from $W$ and $h$ in one
 pass over the head matrix---a practical admission test, not only a theorem.
 
 \paragraph{Stability across keys.}
@@ -629,8 +630,8 @@ Unreachable & $259$ & $21.6\%$ \\
 \end{tabular}
 \caption{Operating-envelope certificate over $1{,}200$ word-like single-token
 targets at a novel-entity key on the frozen $1$B trunk, deployed value
-$v=\unit(W_y)$. Median reachable slack $U-L=30.2$, computed pre-injection from $W$
-and $h$. Residual synthesis (\S\ref{sec:synth}) rescues $40/40$ sampled unreachable
+$v=\unit(W_y)$. Median finite slack $U-L=30.2$ over $83$ reachable targets. The other
+$858$ reachable targets have no finite upper bound. Residual synthesis (\S\ref{sec:synth}) rescues $40/40$ sampled unreachable
 targets.}
 \label{tab:envelope}
 \end{table}
@@ -643,33 +644,30 @@ worst-case competitor margin,
 \]
 with an explicit cap $\beta_{\max}$ for the case $U=\infty$. The inner objective is concave
 and piecewise-linear in $\beta$; we approximate the maximizer on a dense grid
-over the capped interval (exact scanning of the breakpoints is equally cheap).
-On the $1$B trunk this lifts the median worst-case margin from $1.08$
-under the heuristic $\beta=1.05L+1$ to $18.39$ at $\beta^{\star}\approx72$---a
-$\approx17\times$ improvement, or a $+17.31$ logit-margin delta, at identical compute
-(Figure~\ref{fig:betastar}). The receipt records
+over the capped interval.
+For the $941$ reachable targets, the median worst-case margin rises
+from $1.08$ under the recorded heuristic to $18.39$ under the grid search
+(Figure~\ref{fig:betastar}). The difference between these medians is
+$17.31$ logits. The median of the paired differences is $17.29$.
+The grid search gives a larger margin for $939$ targets and a slightly
+smaller one for two. The median selected strength is $72.13$.
+The receipt records
 $\beta^{\star}$, the slack $U-L$, the active blocker
 $j^{\star}=\argmin_{j}(a_j+\beta^{\star}b_j)$, and the realized margin
-$M(\beta^{\star})$. Dosing is not cosmetic: on the deployed $17$-fact set a
-global strength of $102.8$ exceeds $U$ for four \emph{reachable} facts and
-silently fails them (efficacy $0.529$), while dosing at $\beta^{\star}$ flips
-all $13$ certificate-reachable facts---efficacy equal to the reachable fraction
-exactly---at bit-identical off-support locality (\S\ref{sec:controlled},
+$M(\beta^{\star})$. In the $17$-fact study a global strength of $102.8$ exceeds $U$
+for four reachable facts. Individual strengths $\beta^{\star}$ succeed on
+all $13$ reachable targets. All eight calibration controls retain their
+full next-token logits (\S\ref{sec:controlled},
 \texttt{hlm5\_1b\_faithful\_certdosed.json}).
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.6\linewidth]{figures/fig-betastar.pdf}
-\caption{Selecting the deployment strength. The tent is a \emph{representative
-median envelope} over the $941$-fact reachable set, not any single fact's
-trajectory: the worst-case competitor margin $\min_{j\ne y}(a_j+\beta b_j)$ is
-concave and piecewise-linear in $\beta$, with $\beta^{\star}$ at its peak. The
-peak ($\beta^{\star}\approx72$, worst-case margin $18.39$) and the heuristic
-margin ($1.08$ at $\beta=1.05L+1$, giving the $\approx17\times$ ratio and
-$+17.31$ logit-margin delta) are
-\emph{per-fact medians} over that set (\texttt{betastar.json}). The feasible-band
-edges $L,U$ are representative anchors shared with Figure~\ref{fig:reach}, not a
-measured $(L,U)$ for any one fact.}
+\caption{Empirical distributions of the minimum margin
+over competitors for the same $941$ reachable targets at the reference
+key. Each curve gives the fraction at or below a margin. The markers
+show the medians for the heuristic and the $120$-point grid search
+(\texttt{betastar.json}). Larger margins favor the target.}
 \label{fig:betastar}
 \end{figure}
 
@@ -753,26 +751,28 @@ serving tolerance $(\varepsilon_h,\varepsilon_r)$.
 \subsection{Residual synthesis rescues unreachable targets}
 \label{sec:synth}
 Unreachable cases arise because the value $v=\unit(W_y)$
-need not point away from every competitor. Rather than accept this, we solve for a
-better value without touching the trunk:
+need not point away from every competitor. We keep the trunk frozen
+and seek a direction that maximizes the minimum slope,
 \[ r^{\star}=\argmax_{\lVert r\rVert\le1}\ \min_{j\ne y}\ (W_y-W_j)^{\top}r, \]
-a concave program (projected gradient on the soft-min). If its optimum
-$m^{\star}>0$ then every slope is positive and the target is reachable when
-$r^{\star}$ is realized as the read---i.e.\ installed as the dominant slot value,
-$\bar r\approx r^{\star}$. We verify
-this at the readout ($z=W(h+\beta r^{\star})$) on the $1$B trunk: across $40$
-sampled previously-unreachable
-targets the naive value $\unit(W_y)$ flips \emph{none}---even at $\beta=10^{5}$, the top of the swept $\beta$ grid (recorded in \texttt{run\_1b\_synth\_verify.py})---
-whereas the synthesized residual flips \emph{all $40$} at small strength (median
-$\beta=20$, maximum $50$). Off-key locality is preserved because the
-whitened gate fires only at the key (gate selectivity, below) independent of the
-stored value; on-support behavior of the synthesized value at the key---and the
-full memory-path replication of this rescue---is deferred to E3
-(\S\ref{sec:limits}). The rare-token failures are therefore failures of the \emph{value
-choice}, not of head geometry, repairable by a small external optimization over
-$W$ and $h$ with no gradient through the trunk. This is complementary to
-Conjecture~\ref{conj:multi}, which concerns fixed mixtures of \emph{existing}
-slots; synthesizing a fresh value sidesteps, rather than settles, that question.
+a concave optimization problem. Any candidate with a positive minimum
+slope makes the target reachable along that direction. We approximate
+the solution by gradient ascent on a smooth minimum, normalizing the
+direction after each step.
+
+For the $1$B readout test we took the first $40$ unreachable targets
+in token ID order at the reference key. We ran $300$ steps per target
+and tested the resulting direction $r$ in $z=W(h+\beta r)$.
+The original $\unit(W_y)$ won in none of the $40$ cases on a grid up
+to $\beta=10^5$. The synthesized direction succeeded in all $40$.
+The median first successful grid value was $20$ and the maximum
+was $50$ (\texttt{run\_1b\_synth\_verify.py}). The value does not affect the gate score.
+Lemma~\ref{lem:offsupport} applies wherever the gate stays closed.
+Testing these $40$ rescues through the full memory path, including their
+effects on other prompts, remains part of E3 (\S\ref{sec:limits}). In this
+sample a different value sufficed to rescue each target at the readout.
+Section~\ref{sec:sequence} tests a separate set of targets for which
+a $300$-step search sometimes fails. Synthesizing a fresh value
+leaves Conjecture~\ref{conj:multi} about mixtures of existing slots open.
 
 \paragraph{Certified refusal.}
 When the envelope is empty the system should not fail silently: it emits a
@@ -785,20 +785,19 @@ blocker in the sampled cases), $30$ by an empty interval---all flagged
 \emph{before} injection, with a synthesized rescuing residual proposed for all $40$
 sampled cases.
 
-\paragraph{Gate selectivity (collision ROC).}
-Off-support exactness is automatic when the gate does not fire; the real
-deployment risk is accidental firing on boundary text. After injecting capital
-facts we measure the maximum gate score across probe categories. The whitened
-degree-$\kappa$ gate is perfectly separable (Figure~\ref{fig:gate}): exact keys score
-$1.00$ while paraphrases, same-subject/other-relation prompts, single-character typos, and
-random held-out text all score $0.00$, so any threshold $\tau\in(0,1)$ yields zero
-collisions with full separation between the score populations. This makes the whole-sequence
-locality of \S\ref{sec:theory} a \emph{measured} property rather than only a
-hard-gate tautology. In plain terms: at this operating point the whitened gate is
-functionally an exact-key cache, and the interesting regime for generalization is
-the relaxed gate of \S\ref{sec:controlled}. The flip side is brittleness: the same selectivity means a
-typo or paraphrase of the key also scores $0.00$, consistent with the exact-key
-scope (\S\ref{sec:gen}). A finer-grained sequential-edit stress test
+\paragraph{Gate selectivity.}
+In a separate experiment we stored $12$ capital facts. We evaluated the
+maximum score across slots at the final position of each exact key and
+$92$ other prompts (Figure~\ref{fig:gate}). Eight generic prompts also
+contributed to whitening. The archived score summary rounds to four
+decimal places, so a displayed zero can represent a small positive score.
+We report whether the gate opened at each tested setting.
+At $\tau\in\{0.05,0.10,0.20,0.40,0.60,0.80,0.95\}$, all $12$ exact
+keys activated the gate and none of the $92$ other prompts did.
+This includes the deployed threshold of $0.95$. None of the tested paraphrases or typos activated the gate. The experiment leaves open how it behaves on new prompts or at other thresholds.
+
+\paragraph{Sequential edits.}
+A finer-grained sequential-edit stress test
 (create/edit/forget/re-add up to $1{,}024$ slots) confirms flat per-operation latency
 ($\approx 2.3$\,ms/query, $\approx0.2$\,ms/inject at steady state) and exposes a
 softmax read-dilution
@@ -808,22 +807,21 @@ synthetic-entity keys the create flip rate is only $0.115$--$0.25$,
 others-intact is only $0.117$--$0.25$, edit and
 re-add succeed on $0.0$ of operations at every $K$, and tombstone verification
 degrades from $1.0$ at $K\le256$ to $0.667$ at $K=512$ and $0.451$ at
-$K=1{,}024$ (\texttt{seq\_edit\_stream.json}). This harness predates certificate
-dosing (a single global boost rather than per-fact $\beta^{\star}$), so we read
-it as evidence against \emph{undosed} sequential editing rather than as the
-mechanism's ceiling; the redesigned, certificate-dosed sequential study is E5
-(\S\ref{sec:limits}).
+$K=1{,}024$ (\texttt{seq\_edit\_stream.json}). This harness used
+a single global boost. Section~\ref{sec:sequence} measures repeated
+updates with per-record strengths and exact address selection. That
+design removes competition among slots and leaves the dilution and
+deletion tests in E5 open (\S\ref{sec:limits}).
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.98\linewidth]{figures/fig-gate-selectivity.pdf}
-\caption{Gate selectivity on the frozen $1$B trunk. \textbf{(a)}~The whitened
-degree-$\kappa$ gate scores exact keys at $1.00$ and every off-target probe
-category---paraphrases, other-relation prompts, single-character typos, random
-held-out text---at $0.00$. \textbf{(b)}~The exact-key and off-target fire rates stay
-fully separated across the whole threshold range: separation is perfect, so any
-$\tau\in(0,1)$---including the deployed $\tau=0.95$ (dashed)---yields zero
-collisions. Data: \texttt{gate\_roc.json}.}
+\caption{Gate selectivity on the frozen $1$B model.
+\textbf{(a)} The $104$ prompts include eight generic prompts used for
+calibration. \textbf{(b)} Each pair of markers shows measured activation
+rates at one of seven tested thresholds. At every setting the gate opened
+on $12/12$ exact keys and $0/92$ other prompts. The dashed line marks
+$\tau=0.95$. Counts and rates come from \texttt{gate\_roc.json}.}
 \label{fig:gate}
 \end{figure}
 
@@ -881,45 +879,41 @@ plan (E1, Section~\ref{sec:limits}).
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{5pt}
+\setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{l c c c c c}
+\begin{tabular}{@{}l c c c c c@{}}
 \toprule
-Method (setting) & Efficacy & Generalization & Locality (off-supp.) & Reversibility & Grad.\ steps \\
+Setting & Efficacy & Generalization & Locality & Forget & Steps \\
 \midrule
-HLM5 ($1$B, deployed $\tau{=}0.95$, certificate-dosed, $17$ facts) & $0.765$ ($13/17$) {\scriptsize$[0.53,0.94]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $0$ changes ($1.000$ {\scriptsize$[1.00,1.00]$}) & forget exact$^{\ddagger}$ & $0$ \\
-HLM5 ($1$B, deployed, $+$ synthesis rescue) & $0.882$ ($15/17$) {\scriptsize$[0.71,1.00]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $0$ changes ($1.000$ {\scriptsize$[1.00,1.00]$}) & forget exact$^{\ddagger}$ & $0$ \\
-HLM5 ($1$B, loose gate $\tau_{\cos}{=}0.40$, $17$ facts) & $0.765$ ($13/17$) {\scriptsize$[0.52,0.95]$} & $0.353$ {\scriptsize$[0.19,0.53]$} & $0.955$ {\scriptsize$[0.92,0.99]$} & forget exact$^{\ddagger}$ & $0$ \\
-HLM5 (GPT-2, controlled, $24$ facts) & $1.000$ ($24/24$) {\scriptsize$[1.00,1.00]$} & $0.556$ {\scriptsize$[0.40,0.71]$} & $0.949$ {\scriptsize$[0.92,0.97]$} & --- & $0$ \\
+$1$B, certified & $0.765$ ($13/17$) {\scriptsize$[0.53,0.94]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $8/8$ & exact$^{\ddagger}$ & $0$ \\
+$1$B, $+$ synthesis & $0.882$ ($15/17$) {\scriptsize$[0.71,1.00]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $8/8$ & exact$^{\ddagger}$ & $0$ \\
+$1$B, loose gate & $0.765$ ($13/17$) {\scriptsize$[0.52,0.95]$} & $0.353$ {\scriptsize$[0.19,0.53]$} & $0.955$ {\scriptsize$[0.92,0.99]$} & exact$^{\ddagger}$ & $0$ \\
+GPT-2, controlled & $1.000$ ($24/24$) {\scriptsize$[1.00,1.00]$} & $0.556$ {\scriptsize$[0.40,0.71]$} & $0.949$ {\scriptsize$[0.92,0.97]$} & --- & $0$ \\
 \bottomrule
 \end{tabular}}
-\caption{Summary of HLM5 operating points, single seed. Efficacy is flip rate;
-Generalization is paraphrase rate; off-support Locality is held-out argmax
-preservation (Section~\ref{sec:setup}). Brackets: bootstrap $95\%$ CIs
-($2{,}000$ resamples). The loose replication gate
-$\tau_{\cos}{=}0.40$ thresholds the centered cosine directly, before the
-degree-$\kappa$ power and without whitening. $^{\ddagger}$Forget is exact by
-construction (Obs.~\ref{obs:forget}); the tombstone is verified at single-fact
-scale (\texttt{read\_and\_memorize\_receipts.json}, \texttt{edit\_receipts.json}),
-while tombstone verification at scale degrades in the undosed sequential stress
-test (\texttt{seq\_edit\_stream.json}, \S\ref{sec:envelope}) and, with sequential
-edit/re-add efficacy, is deferred to E5 (\S\ref{sec:limits}).
-Certificate-dosed = each slot stored at its certified $\beta^{\star}\in(L,U)$;
-the global-boost dosing ablation ($0.529$) is in Table~\ref{tab:trunk}.
-Standard-benchmark baselines are pending (E1, \S\ref{sec:limits}).}
+\caption{HLM5 results on $17$ facts at $1$B and $24$ on GPT-2, with
+one seed. Efficacy and generalization measure target matches on keys
+and paraphrases. At $\tau=0.95$ (first two rows), locality counts the
+calibration prompts with unchanged next-token logits. For the other rows
+it measures top-prediction preservation on the other facts' keys.
+The loose gate thresholds centered cosine at $0.40$ without whitening.
+Brackets give $95\%$ bootstrap intervals over facts.
+Steps count gradient updates to the trunk per fact.
+$^{\ddagger}$Observation~\ref{obs:forget} gives exact deactivation.
+We verified the tombstone for a single fact. Verification degraded
+in the separate sequential test (\S\ref{sec:envelope}).
+Table~\ref{tab:trunk} includes the common-strength comparison.}
 \label{tab:main}
 \end{table}
 
-\subsection{The co-trained memory imposes no language-model tax}
+\subsection{Validation perplexity with co-trained memory}
 \label{sec:notax}
 
-The perplexity cost of co-training the memory module is below $0.12\%$ at both
-scales and is no larger at $1$B than at $136$M
-(Table~\ref{tab:notax}, Figure~\ref{fig:notax}):
-$+0.018\%$ at $136$M
-and $-0.116\%$ at $1$B. Both deltas are single-seed and within an unmeasured
-run-to-run noise band; we claim only that any tax is below $0.12\%$, not an
-improvement. The head-reachable fraction of
+Validation perplexity changed by $+0.018\%$ at $136$M and
+$-0.116\%$ at $1$B (Table~\ref{tab:notax}, Figure~\ref{fig:notax}).
+Each scale used one paired seed. These comparisons do not estimate
+run-to-run variation or establish a bound for future runs.
+The head-reachable fraction of
 the vocabulary grows from $1.85\%$ at $136$M (\texttt{g2c\_rare.json}) to $10.27\%$ at $1$B, consistent with
 a larger, better-conditioned head exposing more flippable directions.
 
@@ -934,7 +928,7 @@ $136$M & $136.17$M $\to$ $137.75$M & $40.158$ & $40.166$ & $+0.018\%$ \\
 $1$B   & $1044.68$M $\to$ $1052.03$M & $18.013$ & $17.992$ & $-0.116\%$ \\
 \bottomrule
 \end{tabular}
-\caption{Matched-pair no-tax study (single seed). The co-trained memory adds
+\caption{Matched training runs (single seed). The co-trained memory adds
 $\approx 7.3$M parameters at $1$B. Parameter counts at both scales are counted
 from the local checkpoints (\texttt{notax\_params.json}); the $1$B baseline PPL
 ($18.013$) is reproducible from the released checkpoint
@@ -950,12 +944,12 @@ snapshots within the shared $153{,}000$-step schedule, taken at step $150{,}999$
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.62\linewidth]{figures/fig-notax-delta.pdf}
-\caption{Signed co-training perplexity delta,
-$(\text{hybrid}-\text{baseline})/\text{baseline}$, per scale: $+0.018\%$ at
-$136$M (co-training marginally worse) and $-0.116\%$ at $1$B (co-training
-better). The shaded band is the paper's $\pm0.12\%$ no-tax claim bound; both
-scales fall inside it. Data: \texttt{g2a\_no\_tax.json},
-\texttt{g3a\_no\_tax.json}, \texttt{notax\_params.json}.}
+\caption{Signed change in validation perplexity relative
+to the baseline, $100(\mathrm{PPL}_{\mathrm{hybrid}}-
+\mathrm{PPL}_{\mathrm{baseline}})/\mathrm{PPL}_{\mathrm{baseline}}$.
+Each point represents one matched training pair. The underlying values
+are in \texttt{g2a\_no\_tax.json}, \texttt{g3a\_no\_tax.json} and
+\texttt{notax\_params.json}.}
 \label{fig:notax}
 \end{figure}
 
@@ -1044,19 +1038,19 @@ operating envelope of Section~\ref{sec:envelope}: the certificate labels each
 target in advance, the split is stable across keys, and the readout-level
 synthesis rescue covers the sampled refusals; the deployed efficacy and dosing
 numbers are the controlled comparison of Table~\ref{tab:trunk}
-(\S\ref{sec:controlled}). What deployment adds is the \emph{exact fallback}:
-under the conservative gate $\tau=0.95$ the gate fires on none of the held-out
-or paraphrase prompts ($8$ held-out prompts per fact, \S\ref{sec:setup}), so
-$h'=h$ off-key (Lemma~\ref{lem:offsupport}) and the output is
-\emph{bit-identical} to the frozen trunk---off-support locality $1.000$ is
-exact, not approximate. At a loose replication gate ($\tau_{\cos}=0.40$,
+(\S\ref{sec:controlled}). At $\tau=0.95$, each of the three HLM5
+configurations preserved every next-token logit on the eight calibration
+controls. The gate stayed closed on all $51$ paraphrases.
+Lemma~\ref{lem:offsupport} explains the fallback on a closed gate.
+The eight controls provide a check on the fitted transform and do not
+measure performance on independent text. At a loose replication gate ($\tau_{\cos}=0.40$,
 globally dosed) efficacy is $0.765$ while measured locality is $0.955$
 (Table~\ref{tab:main}). Reversibility is handled outside the trunk: forget is
 exact by construction (Observation~\ref{obs:forget}) with a tombstone verified
 at single-fact scale (\texttt{read\_and\_memorize\_receipts.json}), and no
-per-fact gradient is taken. Efficacy is bounded by the reachability frontier
-(Corollary~\ref{cor:unflip}), not by collateral damage---the central operating
-characteristic of the certified injection.
+per-fact gradient is taken. For a fixed read direction, the
+reachability calculation bounds efficacy at the target
+(Corollary~\ref{cor:unflip}).
 
 \subsection{Mechanism capacity (synthetic)}
 \label{sec:capacity}
@@ -1109,9 +1103,9 @@ $\beta{=}25$ is the producing script's default, recorded in the script, not the 
 \subsection{Generalization and negative results}
 \label{sec:gen}
 
-Edits are exact-key, not entity-level. Under the deployed $1$B gate the edit does
-not transfer to paraphrases (generalization $0.020$, \S\ref{sec:controlled}); on
-pretrained GPT-2 even the deliberately loosened controlled gate lifts paraphrase
+At $\tau=0.95$ on the $1$B model, the gate stayed closed on all $51$
+paraphrases. The single target match was already present in the frozen
+model (\S\ref{sec:controlled}). On pretrained GPT-2 even the deliberately loosened controlled gate lifts paraphrase
 generalization only to $0.556$ over $24$ facts at efficacy $1.000$
 (Table~\ref{tab:gpt2}). The additive memory is also not an in-context recall
 mechanism: on a synthetic multi-query associative-recall probe, attaching it
@@ -1129,29 +1123,26 @@ facts, the ripple-effect axis of \citet{cohen2024ripple}.
 To probe the most direct objection---whether the additive gated read differs from
 a key-conditioned logit bias---we run a controlled study on pretrained GPT-2
 (124M) over $24$ single-token counterfactual facts, comparing a simplified
-single-slot HLM5 read against four baselines under identical facts, gate, and
+single-slot HLM5 read against four baselines under identical facts and
 metrics (Table~\ref{tab:gpt2}): a static logit-bias applied under the \emph{same}
 hard gate, full fine-tuning (FT-full), constrained last-block fine-tuning (FT-L),
-and a retrieval control (the oracle fact prepended in context). At equal efficacy ($1.000$) and near-equal locality,
+and a retrieval control (the oracle fact prepended in context). At equal efficacy ($1.000$),
 HLM5 generalizes to paraphrases significantly better than the matched logit-bias
 ($0.556$ vs $0.347$; McNemar paired test over paraphrase trials, $15$ vs $0$
 discordant, $p=6\times10^{-5}$): on GPT-2, the additive read carries information a
-target-logit bump does not. Fine-tuning reaches higher generalization only by
-collapsing locality (FT-full $0.118$, FT-L $0.752$ vs HLM5 $0.949$), reproducing
-the specificity cost of weight editing. ROME, the canonical locate-and-edit
-baseline (run via EasyEdit), generalizes strongly---$0.972$ at locality $0.771$ on
-the capital subset---but it mutates trunk weights and optimizes a value vector by
-gradient, whereas HLM5 is zero-gradient and preserves locality far more tightly
-($0.949$). An independent re-implementation ($n=18$ facts) reproduces ROME's
-profile (generalization $0.815$, locality $0.854$). Plotting every method in the
-generalization--locality plane makes the trade-off geometric: no method reaches
-the upper-right corner where both are high (Figure~\ref{fig:frontier}).
+target-logit bump does not. In this study full fine-tuning and constrained last-block fine-tuning
+gave higher paraphrase match rates than HLM5. They preserved $0.118$
+and $0.752$ of the control predictions respectively, compared with
+$0.949$ for HLM5. Figure~\ref{fig:frontier} also shows two ROME runs
+for context. EasyEdit used a $12$-fact capital subset. A separate
+implementation used $18$ facts. These two runs use different samples
+from the paired $24$-fact comparison.
 
 \begin{table}[t]
 \centering\small
 \begin{tabular}{l c c c}
 \toprule
-Method (GPT-2, $24$ facts) & Efficacy & Generaliz. & Locality \\
+Method (GPT-2, 124M) & Efficacy & Generaliz. & Locality \\
 \midrule
 HLM5 (additive gated read) & $1.000$ {\scriptsize$[1.00,1.00]$} & $0.556$ {\scriptsize$[0.40,0.71]$} & $0.949$ {\scriptsize$[0.92,0.97]$} \\
 Static logit-bias (same gate) & $1.000$ {\scriptsize$[1.00,1.00]$} & $0.347$ {\scriptsize$[0.22,0.49]$} & $0.980$ {\scriptsize$[0.96,1.00]$} \\
@@ -1175,25 +1166,26 @@ locality $0.854$).}
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.78\linewidth]{figures/fig-frontier.pdf}
-\caption{The edit-quality frontier. Every method from Table~\ref{tab:gpt2} placed
-in the (paraphrase generalization, locality) plane. Whiskers are $95\%$ bootstrap
-CIs on both axes for the five \texttt{gpt2\_table1\_v2.json} methods; the two ROME
-points record means only (no CIs). No method occupies the upper-right corner:
-high paraphrase generalization and high locality are not achieved together---each
-method trades one for the other. Data: \texttt{gpt2\_table1\_v2.json},
-\texttt{rome\_gpt2.json}, \texttt{rome\_easyedit\_gpt2.json}.}
+\caption{Paraphrase matches and control preservation on
+GPT-2 (124M). Circles show the five methods tested on the same $24$ facts.
+Whiskers show $95\%$ bootstrap intervals from
+\texttt{gpt2\_table1\_v2.json}. Diamonds show separate ROME point
+estimates from $18$ facts (\texttt{rome\_gpt2.json}) and $12$ facts
+(\texttt{rome\_easyedit\_gpt2.json}). Only HLM5 and the static logit bias
+share the same gate.}
 \label{fig:frontier}
 \end{figure}
 
 The GPT-2 comparison deliberately loosens the gate so that it fires on
 paraphrases. We next ask what the \emph{deployed} pipeline does on the frozen
 $1$B trunk---whitening, the real degree-$\kappa$ read, and the conservative gate
-$\tau=0.95$ (Table~\ref{tab:trunk}). At this operating point the gate fires on
-\emph{none} of the paraphrase prompts (fire rate $0.00$) in every arm: HLM5 is
-strictly exact-key, with paraphrase generalization $0.020$---identical to the
-matched logit-bias (McNemar $p=1.0$)---and \emph{perfect} locality ($1.000$,
-bit-identical held-out logits) for all methods. Efficacy is where dosing
-matters (Figure~\ref{fig:certdosed}). A global edit strength (auto-boost
+$\tau=0.95$ (Table~\ref{tab:trunk}). At this setting the gate opened on
+$0/51$ paraphrases. HLM5 and the static logit bias each matched the
+target on $1/51$ paraphrases ($0.020$, McNemar $p=1.0$).
+Both preserved the top prediction on all eight calibration controls.
+Only the HLM5 evaluation recorded full logit comparisons.
+Figure~\ref{fig:certdosed} shows the effect of edit strength.
+A global edit strength (auto-boost
 $102.8$, calibrated by the harness's pre-injection probe as $1.5\times$ the
 smallest strength that flips every flippable fact under a loose,
 positive-slope-only test, plus $1$) reaches only $0.529$: it
@@ -1201,7 +1193,7 @@ overshoots the certified upper bound $U$ for four \emph{reachable} facts (e.g.\
 `` Rome'' at $U=63.9$, `` Saturn'' at $U=39.2$) and silently fails them---more
 strength is not more efficacy; the interval is real. Dosing each edit at its
 certified $\beta^{\star}$ flips exactly the certificate-reachable set ($0.765$,
-$13/17$, with $4/4$ certified-unreachable facts failing as predicted---zero
+$13/17$, with four further facts failing as predicted---zero
 misclassification), and residual synthesis (\S\ref{sec:synth}) certifies and
 rescues two of those four ($0.882$, $15/17$); the other two remain
 uncertified and fail in the ordinary forward, again with zero
@@ -1209,29 +1201,27 @@ misclassification. Two conclusions follow. First, the additive read's
 generalization edge over a logit patch appears on GPT-2 but \emph{not} on the
 $1$B trunk: paraphrase generalization stays read-limited (below $0.3$) across a
 sweep of the gate threshold (measured under global-boost dosing), so the edge is
-model-specific, not a general property of the read. Second, the properly dosed
-pipeline matches the gate-matched logit bias on generalization and locality but
-not efficacy ($0.882$ versus $1.000$). The mechanism's remaining value over the
-simplest certifiable variant is the a-priori admission test, the certified dose,
-the selective synthesis rescue, and the audit trail---and,
-against fine-tuning, the substantive trade stands: fine-tuning generalizes
-(Table~\ref{tab:gpt2}) but collapses locality and requires gradients. Loosening
-the gate to buy generalization---and absorbing the locality cost it brings---is
-future work, alongside the remaining EasyEdit MEMIT/MEND/SERAC baselines
-(Section~\ref{sec:limits}).
+model-specific, not a general property of the read. Second, the static logit bias succeeds on $17/17$ exact
+targets, compared with $15/17$ for HLM5 with synthesis. Both preserve
+the top prediction on this small calibration set. A comparison on fresh
+controls is needed to assess generalization of that result.
+The separate GPT-2 study (Table~\ref{tab:gpt2}) shows greater paraphrase
+transfer and lower control preservation for the fine-tuning settings
+tested there. The corresponding comparison on the $1$B model remains open.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.95\linewidth]{figures/fig-certdosed.pdf}
-\caption{The certificate doses the edit. Certified intervals $(L,U)$ with the
-deployed dose $\beta^{\star}$ (dots) for the $13$ certificate-reachable facts
-(sorted by $U$; arrows: $U$ beyond the axis), and synthesis doses (diamonds) for
-the four naive-unreachable facts (right of the separator). The global boost
-($102.8$, dashed) exceeds $U$ for four reachable facts (red $\times$)---exactly
-the silent failures behind efficacy $0.529$; dosing inside the interval flips
-$13/13$, and synthesis rescues $4/4$. Grey dotted segments show the inverted
-naive window ($L>U$) that certifies these targets unreachable under
-$\mathrm{unit}(W_y)$. Data: \texttt{hlm5\_1b\_faithful\_certdosed.json}.}
+\caption{Edit outcomes on the $17$ facts in
+Table~\ref{app:facts}. Vertical lines show the feasible intervals for
+the $13$ directly reachable targets. The common strength of $102.8$
+exceeds the upper bound for facts $1$, $3$, $6$ and $15$.
+Shading marks the four initially unreachable targets.
+Synthesis rescues two of four (facts $5$ and $16$). Facts $2$ and $9$
+still fail. In the lower panel, a dot means the target ranks first
+and a cross means it does not. The three settings reach $9/17$,
+$13/17$ and $15/17$ respectively
+(\texttt{hlm5\_1b\_faithful\_certdosed.json}).}
 \label{fig:certdosed}
 \end{figure}
 
@@ -1356,11 +1346,13 @@ and logs: \texttt{research/certificate\_confirmatory/}.}
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.7\linewidth]{figures/fig-certpredict.pdf}
-\caption{Pre-edit certificate difficulty predicts post-edit generalization for
-editors that do not use the certificate. Mean paraphrase success by quartile of
-the certificate's required strength $L$ ($n\approx75$ records per quartile per
-editor, GPT-2-XL, $300$ CounterFact records): ROME falls from $0.82$ to $0.62$;
-FT declines at a lower level; GRACE is exact-key throughout.}
+\caption{Exploratory analysis on GPT-2-XL.
+We ranked $300$ CounterFact records by the required strength $L$ and
+formed four groups of $75$. From the first to the fourth quartile,
+mean paraphrase success falls from $0.82$ to $0.62$ for ROME and from
+$0.107$ to $0.040$ for fine-tuning. GRACE scores $0.020$ in the first
+quartile and zero in the remaining three. The separate $600$-record
+confirmatory analysis appears in Table~\ref{tab:certconfirm}.}
 \label{fig:certpredictfig}
 \end{figure}
 
@@ -1370,27 +1362,24 @@ FT declines at a lower level; GRACE is exact-key throughout.}
 \toprule
 Method ($1$B, deployed gate $\tau{=}0.95$) & Efficacy & Generaliz. & Locality \\
 \midrule
-HLM5, certificate-dosed ($\beta^{\star}$) & $0.765$ ($13/17$) {\scriptsize$[0.53,0.94]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $1.000$ {\scriptsize$[1.00,1.00]$} \\
-HLM5, certificate-dosed $+$ synthesis & $0.882$ ($15/17$) {\scriptsize$[0.71,1.00]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $1.000$ {\scriptsize$[1.00,1.00]$} \\
-HLM5, global boost (dosing ablation) & $0.529$ ($9/17$) {\scriptsize$[0.29,0.77]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $1.000$ {\scriptsize$[1.00,1.00]$} \\
-Static logit-bias (same gate) & $1.000$ {\scriptsize$[1.00,1.00]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $1.000$ {\scriptsize$[1.00,1.00]$} \\
+HLM5, certificate-dosed ($\beta^{\star}$) & $0.765$ ($13/17$) {\scriptsize$[0.53,0.94]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $8/8$ \\
+HLM5, certificate-dosed $+$ synthesis & $0.882$ ($15/17$) {\scriptsize$[0.71,1.00]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $8/8$ \\
+HLM5, global boost (dosing ablation) & $0.529$ ($9/17$) {\scriptsize$[0.29,0.77]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $8/8$ \\
+Static logit-bias (same gate) & $1.000$ {\scriptsize$[1.00,1.00]$} & $0.020$ {\scriptsize$[0.00,0.06]$} & $8/8$ \\
 Retrieval (control) & $0.294$ {\scriptsize$[0.11,0.53]$} & $0.176$ {\scriptsize$[0.05,0.34]$} & $0.507$ {\scriptsize$[0.42,0.59]$} \\
 \bottomrule
 \end{tabular}
-\caption{Deployed pipeline on the frozen $1$B trunk (whitening, degree-$\kappa$
-read, gate $\tau=0.95$; \texttt{hlm5\_1b\_faithful\_certdosed.json}; logit-bias
-and retrieval rows: \texttt{hlm5\_1b\_faithful.json}). Brackets: bootstrap
-$95\%$ CIs ($2{,}000$ resamples). The gate
-fires on $0\%$ of paraphrases in every arm, so HLM5 is exact-key at perfect
-locality (bit-identical held-out logits). Dosing each edit at its certified
-$\beta^{\star}$ flips exactly the certificate-reachable set ($13/17$); residual
-synthesis rescues two of four certified-unreachable facts ($15/17$); the global
-boost ($102.8$) is the ablation---it overshoots the certified upper bound $U$
-for four reachable facts and silently fails them.}
+\caption{Frozen $1$B model at $\tau=0.95$. For the first four rows,
+locality counts unchanged top predictions on eight distinct calibration
+controls. HLM5 also preserved all logits on those controls. Retrieval
+reports the mean fraction preserved across fact-specific contexts.
+Brackets give $95\%$ bootstrap intervals over facts where applicable.
+The HLM5 rows come from \texttt{hlm5\_1b\_faithful\_certdosed.json}
+and the two comparisons from \texttt{hlm5\_1b\_faithful.json}.}
 \label{tab:trunk}
 \end{table}
 
-\subsection{Frozen-$3$B adapter portability}
+\subsection{Frozen-3B adapter portability}
 
 We preregistered E7 against the frozen, public
 \texttt{HuggingFaceTB/SmolLM3-3B-Base} trunk (3.075B parameters, tied bias-free
@@ -1405,7 +1394,7 @@ bit-identical in $8/8$ cases.
 The registered all-target portability bar nevertheless \emph{failed}: only
 $1{,}027/1{,}028$ float64-certified direct injections survived the ordinary
 BF16 output head. The sole miss had a positive float64 margin ($2.2586$) but
-rounded to a zero-margin BF16 tie. The formal verdict is therefore
+rounded to a zero-margin BF16 tie. The recorded verdict was
 \texttt{FAIL\_3B\_PORTABILITY} with no implementation-validity failures
 (\texttt{e7\_3b\_verdict.json}). Thus the adapter and selective gate transfer,
 but the float64 point certificate is not yet an unconditional deployment
@@ -1425,8 +1414,172 @@ edit applies with zero gradient steps and no collateral. This validates the audi
 machinery at small scale; scaling it to the trunk's edit stream is an engineering
 task rather than a new method.
 
+\subsection{Sequential updates to 1,000 records}
+\label{sec:sequence}
+
+A correct answer at the end of an edit sequence can conceal a failure
+when the change was requested. Conversely, an edit can succeed immediately
+and disappear after later updates. We therefore ask three questions.
+Does the requested token rank first immediately after a round? Which
+answers still match the current records at the end? When an edit is
+refused, what answer remains visible?
+
+\paragraph{Design.}
+We constructed $1{,}000$ fictional records across ten prompt templates
+and $93$ distinct single-token answers. Each of $100$ rounds changed one
+record per template. We kept $500$ records fixed. Each remaining record
+changed once in rounds 1--50 and again in rounds 51--100, with $64$
+returning to their starting value. We used one schedule on the Qriton
+HLM5 $1$B and $3$B base checkpoints in FP32. We report counts and
+paired outcomes without treating repeated observations as independent
+samples. This study is separate from the $17$-fact experiment and
+the SmolLM3 BF16 test.
+
+\paragraph{Matched address selection.}
+We extended the research implementation to $1{,}000$ simultaneous
+addresses. Qriton CLI 0.6.2 supports $32$ per overlay.
+Exact text and token boundaries select at most one slot before the
+degree-five gate is evaluated. We compared direct HLM5, HLM5 with
+synthesis after a failed reachability test, and static logit bias.
+All three used the same address check and threshold of $0.95$.
+An unregistered prompt cannot activate a stored value under this
+rule. Agreement on controls therefore tests the implementation of a
+shared constraint. It cannot establish a locality advantage of one
+memory representation over the others.
+
+\paragraph{Gradient baselines.}
+We fine-tuned either the last transformer block and final normalization
+or the entire model. After fitting the starting records, we branched each
+fit into two runs. Both took one Adam step per round. One used only the
+ten new labels. The other included $40$ additional current records
+sampled without replacement from outside that round (\emph{review}).
+This fixes the step count while varying the number of examples.
+Appendix~\ref{app:sequence} gives the optimization settings, costs
+and score comparisons.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Model & Method & Start & Immediate & New & Final & Retained \\
+\midrule
+1B & Direct HLM5 & 961 & 954 & 952 & 960 & 481/481 \\
+ & + synthesis & 1000 & 1000 & 1000 & 1000 & 500/500 \\
+ & Static bias & 1000 & 1000 & 1000 & 1000 & 500/500 \\
+ & Last block & 219 & 148 & 43 & 139 & 16/115 \\
+ & Last + review & 219 & 141 & 35 & 202 & 40/115 \\
+ & Full tuning & 1000 & 161 & 55 & 157 & 71/500 \\
+ & Full + review & 1000 & 57 & 37 & 772 & 480/500 \\
+\midrule
+3B & Direct HLM5 & 926 & 910 & 907 & 915 & 457/457 \\
+ & + synthesis & 985 & 983 & 980 & 982 & 490/490 \\
+ & Static bias & 1000 & 1000 & 1000 & 1000 & 500/500 \\
+ & Last block & 218 & 153 & 49 & 155 & 16/106 \\
+ & Last + review & 218 & 157 & 51 & 195 & 26/106 \\
+ & Full tuning & 1000 & 167 & 62 & 164 & 65/500 \\
+ & Full + review & 1000 & 60 & 45 & 809 & 483/500 \\
+\bottomrule
+\end{tabular}
+\caption{Sequential updates on the Qriton models. Start and Final
+count correct records out of $1{,}000$. Immediate counts requests
+out of $1{,}000$ whose targets rank first just after their round.
+New excludes targets already ranked first before that round. Retained
+gives the fraction of initially correct fixed records that still match
+at the end. The two tuning branches share each initial fit. Source files
+are \texttt{summary.csv} and \texttt{paired.csv} in the sequential supplement.}
+\label{tab:sequence}
+\end{table}
+
+\paragraph{Immediate and final performance.}
+Direct HLM5 matched $954$ requests on $1$B and $910$ on $3$B
+(Table~\ref{tab:sequence}). Of these, two and three respectively
+already had the requested answer. Synthesis recovered $46/46$ and
+$73/90$ direct refusals. Static logit bias matched every request and
+every final record on both models. It also took the least measured
+update time in this implementation (Table~\ref{tab:seqcost}).
+The certificate provides a feasibility decision for a specified
+hidden-state intervention. These results establish no gain in
+exact-address accuracy over directly raising the target logit.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig-stream-trajectory.pdf}
+\caption{Records whose top prediction differs from the current target
+at six measured checkpoints. Lower is better. The upper panels use
+a $0$--$100$ scale and the lower panels a $0$--$1{,}000$ scale.
+On $1$B the synthesis and static bias series coincide at zero.
+Lines connect observations. Intermediate rounds were checked only
+on subsets of prompts. Data from \texttt{checkpoints.csv}.}
+\label{fig:seqtrajectory}
+\end{figure}
+
+Both fully tuned models began with all $1{,}000$ answers correct
+(Figure~\ref{fig:seqtrajectory}). With updates on changed records alone,
+$71/500$ fixed records on $1$B and $65/500$ on $3$B remained correct
+at the end. With review, the corresponding counts were $480$ and $483$.
+Immediate matches fell from $161$ to $57$ on $1$B and from $167$ to $60$
+on $3$B. Later rounds could revisit a corrected record as a review
+example. The paired analysis in Figure~\ref{fig:seqpaired} shows how
+often the requested answer appeared only later. Last-block tuning
+learned fewer than $220$ starting records on either model, limiting
+conclusions about forgetting from its final accuracy.
+
+\paragraph{What a refusal preserves.}
+A failed write leaves the previous state in place. For example, one fictional
+material changed from \emph{copper} to \emph{leather}. On $3$B both
+attempts failed and the model continued to predict \emph{copper}.
+Across the
+$90$ direct refusals on $3$B, the preceding recorded value remained
+the top token in $75$ cases. In the synthesis run, all $17$ remaining
+refusals returned the preceding value. Eleven involved \emph{leather}.
+All eight direct refusals for \emph{Madrid} were recovered
+(Figure~\ref{fig:seqsynth}). This concentration limits extrapolation
+to other vocabularies and templates.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig-stream-synthesis.pdf}
+\caption{Target-specific outcomes during the $100$ rounds.
+Fractions give direct refusals over requests for each of the
+$14$ tokens refused on at least one model. The other $79$ had no
+direct refusal. Each bar gives the share of requests
+for that token refused by direct HLM5. Solid bars show cases recovered
+by synthesis and hatched bars show remaining refusals. Empty rows
+indicate zero direct refusals on that model.
+Data from \texttt{target\_rates.csv}.}
+\label{fig:seqsynth}
+\end{figure}
+
+These are target-level outcomes. Multiple requests can share a target
+and are not independent trials of the search. A failed search within
+the study budget does not establish that no feasible direction exists
+(Section~\ref{sec:synth}).
+
+\paragraph{Scope and reversal.}
+At the measured checkpoints the three exact-address methods preserved
+all scores on the $500$ fixed records relative to their initial fits
+and on $2{,}100$ controls relative to the base model. They gained no
+matches on $2{,}000$ rewordings. Full tuning with review added $686$
+such matches on $1$B and $994$ on $3$B by the final round, and changed
+the top token on $1{,}815$ and $1{,}905$ controls, respectively.
+The controls have no correctness labels, so disagreement with the
+original model need not be an error. Restoring the saved states reproduced the
+full score vectors on all $5{,}100$ measured prompts for every method.
+This check covers in-memory reversal of the entire sequence.
+
 \section{Limitations and Falsification Plan}
 \label{sec:limits}
+
+The sequential study uses one synthetic schedule, a small target
+vocabulary and a single run per configuration. Multiple requests share
+a record, a template or a synthesized direction. We report descriptive
+counts only. Exact address selection enforces isolation in the memory
+arms. The gradient runs use one step per round with fixed learning rates
+and different batch sizes. The results characterize these budgets and
+cannot rank optimized editors under equal compute. A correct top token
+does not establish the accuracy of a complete generated answer.
 
 We frame the open gaps as named experiments with explicit pass criteria, so the
 claims are falsifiable rather than merely incomplete.
@@ -1441,24 +1594,28 @@ claims are falsifiable rather than merely incomplete.
   GPT-2, \S\ref{sec:controlled}; ROME/GRACE/FT single-edit on $300$ CounterFact
   records with neighborhood specificity, and ROME/MEMIT/FT on $600$ further
   records, \S\ref{sec:certpredict}.)
-  \item \textbf{E2: on-support neighborhood specificity.} Beyond the perfectly
-  separable gate ROC (\S\ref{sec:envelope}), evaluate CounterFact neighborhood
+  \item \textbf{E2: on-support neighborhood specificity.} Beyond the seven tested
+  thresholds (\S\ref{sec:envelope}), evaluate CounterFact neighborhood
   prompts (same subject/other relation; same relation/other subject) for HLM5
   itself; the baseline editors' neighborhood scores are now measured
   (\S\ref{sec:certpredict}: ROME $0.639$, GRACE $0.776$, FT $0.680$).
   \emph{Pass:} neighborhood success $\ge0.95$ with the gate firing only on the key.
   \item \textbf{E3: residual-synthesis locality and cost.} Synthesis rescues
-  $40/40$ unreachable targets at the key (\S\ref{sec:synth}); test whether
+  $40/40$ sampled targets at the readout (\S\ref{sec:synth}).
+  The sequential test uses a different sample and exact routing.
+  For the original $40$ cases, test whether
   $r^{\star}$ preserves off-target locality with bounded $\beta$. \emph{Pass:}
   rescued edits keep zero off-support changes at finite, calibrated $\beta$.
   \item \textbf{E4: generalization and multi-token targets.} The deployed gate
-  fires on $0\%$ of paraphrases (\S\ref{sec:gen}). Test a relaxed but certified gate
+  fired on $0/51$ tested paraphrases (\S\ref{sec:gen}). Test a relaxed but certified gate
   and multi-token targets (cf.\ sequential decomposition of long-form knowledge
   \citep{jiang2025anyedit}). \emph{Pass:} paraphrase efficacy rises with bounded
   locality loss; otherwise the exact-key scope is confirmed by design.
   \item \textbf{E5: sequential-edit efficacy at scale.} Latency is flat to
-  $1{,}024$ edits (\S\ref{sec:envelope}); a clean reachable-target stream must
-  measure create/edit/forget/re-add efficacy, interference, and read dilution,
+  $1{,}024$ edits (\S\ref{sec:envelope}). Section~\ref{sec:sequence}
+  measures repeated corrections and whole-state reversal at $1{,}000$
+  exact addresses. Selective deletion, re-addition and read dilution
+  with competing slots remain open. Measure these on reachable targets
   against the sequential-editing degradation documented for weight editors
   \citep{gupta2024forgetting} and the lifelong-editing baselines
   \citep{hartvigsen2023grace, wang2024wise, gu2026ultraedit}.
@@ -1484,28 +1641,33 @@ claims are falsifiable rather than merely incomplete.
 
 \section{Conclusion}
 
-HLM5 is not a general-purpose knowledge editor; it is a certified, auditable,
-exact-key edit layer for frozen language models. Its central contribution is that
-edits can be accepted or refused \emph{before} injection: a closed-form
-reachability certificate labels single-token edits reachable or unreachable, with
-locality controlled by a hard support gate and reversibility handled outside the
-trunk. The constraint of an additive pre-head write buys this certificate---an
-operating envelope with risk labels that is stable across diverse key
-contexts---together with an exact off-support fallback by construction and a
-co-trained memory layer whose perplexity cost is below measurement noise;
-residual synthesis further shows that the rare failures are failures of value
-choice, not head geometry, and certificate-governed dosing shows that apparent
-efficacy failures can be dosing failures: dosed at $\beta^{\star}$ with
-synthesis rescue, the deployed pipeline reaches $0.882$ ($15/17$) at
-bit-identical off-support locality, and the two remaining facts stay
-uncertified and fail as predicted. Against a static logit patch the boundary
-is then not editing power---the patch is stronger on efficacy, and the two
-match on generalization and locality---but contract: HLM5
-is preferable when the a-priori certificate, the certified dose, residual-space
-rescue, an edit/forget registry, and an audit trail matter.
-The scope is the single-token counterfactual fact; the open gap---head-to-head
-editing baselines on standard benchmarks---is the first item of the
-falsification plan (E1).
+For a fixed read from HLM5 memory, a closed-form calculation determines
+whether a single-token edit can succeed and which strengths make the
+target win. The model weights stay frozen. At positions where the gate
+is closed, the original logits are preserved by construction.
+
+On the $17$-fact test, a common strength achieved $9/17$ targets.
+Individual certified strengths achieved $13/17$ and synthesis raised the
+count to $15/17$. A static logit bias achieved $17/17$.
+All three HLM5 configurations preserved the full next-token logits on
+the same eight prompts used in calibration. The bias preserved all eight
+top predictions. The separate $12$-key experiment found no off-target
+activations among $92$ probes at the seven thresholds tested.
+
+The sequential study separates a correction that works immediately
+from a final answer acquired during later updates. With full tuning and
+review on $3$B, $311$ of the $326$ mutable records correct at the end
+had missed their target immediately after the final request. Static
+bias matched every request under the same exact-address rule as HLM5.
+The evidence supports the certificate as a way to test a proposed
+hidden-state change. It gives no accuracy advantage over static bias
+on these records.
+
+HLM5 provides an admission test, a choice of edit strength and a record
+of reversible changes. Its measured scope is narrow. The $1$B gate did
+not activate on any of the $51$ paraphrases in the $17$-fact test.
+Evaluating new prompts after calibration and comparing editors on standard
+benchmarks remain priorities (E1 and E2).
 
 \section*{Ethics and Broader Impact}
 
@@ -1517,6 +1679,12 @@ spanning bad or stale sources, malicious or contradictory edits, registry
 rollback, key collision, unauthorized forget, and hash/version mismatch. Our
 receipts establish tamper-evidence and replay; authorization, provenance, conflict
 resolution, and retention are governance layers we do not measure here.
+
+\paragraph{Stale answers after refusal.}
+In all $17$ refused sequential requests remaining after synthesis on
+$3$B, the preceding value still ranked first. If the underlying record
+has already changed, a service should flag that answer as stale and
+consult the authoritative record before presenting it as current.
 
 \paragraph{Dual use.} The dual-use risk is concrete: model editing has been
 demonstrated as a vector for injecting misinformation and harm
@@ -1531,8 +1699,8 @@ deployment contract, not optional hardening; Table~\ref{tab:governance}
 proves and what it does not.
 
 \section*{Acknowledgments}
-This work used the EuroHPC JU AI Factory Large Scale Access allocation
-EHPC-AIF-2026LS02-039 (AIFAC\_L14\_039) on Leonardo Booster at CINECA, Italy.
+The EuroHPC Joint Undertaking provided computing resources through
+its AI Factory Large Scale Access programme.
 
 \appendix
 \section{Application prototype}\label{app:prototype}
@@ -1575,21 +1743,57 @@ governance design.}
 \end{table}
 
 \section{Reproducibility details}
+
+\paragraph{Corrections to version 1.1.0.}
+Version 1.1.0 (\href{https://doi.org/10.5281/zenodo.23103486}{doi:10.5281/zenodo.23103486})
+described $136$ held-out checks for the shared $17$-fact memory.
+The analysis repeated one eight-prompt control fraction for each fact
+when computing intervals. All eight prompts contributed to whitening.
+Tables~\ref{tab:main} and~\ref{tab:trunk} now give descriptive counts
+for the affected rows. Figure~\ref{fig:gate} identifies the calibration
+prompts in the separate gate study and restricts the result to the seven
+thresholds evaluated. Figures~\ref{fig:reach} and~\ref{fig:betastar} now use
+archived examples and distributions in place of illustrative curves.
+Figures~\ref{fig:notax}, \ref{fig:frontier} and~\ref{fig:certpredictfig}
+clarify the samples compared. Figure~\ref{fig:certdosed} now agrees with
+Table~\ref{tab:trunk} on the two successful rescues out of four.
+The archived measurements and mathematical results are unchanged.
+
 The $1$B configuration, optimizer, schedule, and seed are given in
-Section~\ref{sec:setup}. \textbf{Repository:} \url{https://github.com/qriton/hlm5}
-ships the installable \texttt{hlm5} package (model, memory, and the
-certificate/dosing/synthesis machinery in \texttt{hlm5/certify.py}), every
-experiment script under \texttt{scripts/}, and every artifact JSON named in this
-paper under \texttt{results/}. \textbf{Weights:} the frozen baseline $1$B trunk is
-at \url{https://huggingface.co/qriton/hlm5-1b-trunk}; the tokenizer ships in-repo;
-exact dependency versions are pinned in \texttt{requirements.lock.txt}.
-\textbf{Quickstart:} \texttt{pip install -e .} then
-\texttt{python scripts/read\_and\_memorize.py} runs the CPU-only end-to-end demo
-(certify $\to$ dose $\to$ inject $\to$ verify $\to$ edit $\to$ forget, with
-receipts). \textbf{Determinism:} scripts are seeded (seed $0$), subject to the
-single-seed caveat of Limitations~E6 (\S\ref{sec:limits}); figures regenerate via
-\texttt{python scripts/make\_figures.py}. \textbf{License:} BSL~1.1 (research use
-permitted; converts to Apache-2.0 on 2030-01-01).
+Section~\ref{sec:setup}. The repository at \url{https://github.com/qriton/hlm5}
+provides the model, memory and certificate code. Experiment scripts and
+archived measurements are under \texttt{scripts/} and \texttt{results/},
+respectively. The original evaluation corresponds to repository revision
+\href{https://github.com/qriton/hlm5/tree/541b552f197755dde96ecaaaf114c9dca5c049c0}{\texttt{541b552}}.
+The frozen $1$B baseline is available from
+\href{https://huggingface.co/qriton/hlm5-1b-trunk}{Hugging Face
+(\texttt{qriton/hlm5-1b-trunk})}. The repository includes the tokenizer
+and dependency versions.
+
+\paragraph{Reproduction.}
+After installing the package with \texttt{pip install -e .}, run the CPU
+demonstration to exercise certification, injection, verification, editing
+and forgetting. Run these commands from the repository root.
+\begin{flushleft}\small\ttfamily
+python scripts/read\_and\_memorize.py\\
+python scripts/make\_figures.py
+\end{flushleft}
+For the revised plots, use the figure script from
+\href{https://github.com/qriton/hlm5/tree/paper-v1.2.0}{paper-v1.2.0}
+or the accompanying revised charts archive with the original measurements.
+The original scripts use seed $0$ (E6, \S\ref{sec:limits}).
+The BSL~1.1 license permits research use and converts to Apache-2.0
+on 1 January 2030.
+
+\paragraph{Sequential study.}
+The accompanying supplement for Section~\ref{sec:sequence} provides
+aggregate counts, timing summaries and cumulative distributions.
+Running \texttt{python plot.py} in the extracted supplement recreates
+Figures~\ref{fig:seqtrajectory}--\ref{fig:seqdrift} from these tables.
+The tables support checks of the reported totals and comparisons.
+They do not support independent replay of individual requests or
+retraining of the models. Appendix~\ref{app:sequence} describes
+the measurements.
 
 \section{Full correlation table for the certificate-predicts-editors study}
 \label{app:certpredict18}
@@ -1689,6 +1893,170 @@ single token carrying a leading space
 (\texttt{hlm5\_1b\_faithful\_certdosed.json}, \texttt{per\_fact}).}
 \label{app:facts}
 \end{table}
+
+\section{Sequential study protocol and additional analyses}
+\label{app:sequence}
+
+\paragraph{Records and checkpoints.}
+The ten templates cover delivery days, locker colours, receiving
+cities, inspection months, cargo, shifts, materials, devices, countries
+of origin and ticket status. Each has $100$ identifiers, of which $50$
+stay fixed. Each answer including its leading
+space is a single token in the original and both alternative wordings.
+We used the Qriton
+\href{https://huggingface.co/qriton/hlm5-1b-trunk}{HLM5 1B trunk}
+and \href{https://huggingface.co/qriton/hlm5-3b-base}{HLM5 3B Base}
+in FP32. We evaluated the next token at the end of each prompt.
+Before any fit the two models matched $30$ and $26$ starting records,
+respectively. During the initial fit direct HLM5 refused $39$ and $74$
+assignments. Synthesis recovered $39$ and $59$ of these. These counts
+are separate from the $1{,}000$ subsequent requests.
+
+\paragraph{Calibration and comparisons.}
+The first record and eight additional prompts informed calibration.
+The first record remains in the study. The eight extra prompts are
+excluded from all evaluation sets. All three memory methods used
+the same restriction to registered prompts. We evaluated synthesis
+as a supplementary arm after defining the direct comparison.
+The static bias was fixed after the initial fit. A request for
+the unmodified model's prediction removed the active override.
+
+\paragraph{Fine-tuning budget.}
+We fitted each gradient baseline to the same $1{,}000$ starting
+records for $12$ passes with batches of $100$. Both branches started
+from that final fit. Each then took a single optimizer step per round
+on ten changed records alone or on those ten plus forty other records.
+The choice of a fixed budget limits comparisons with other training
+schedules. A larger budget could change both immediate and final
+performance.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/fig-stream-transitions.pdf}
+\caption{Top-token matches immediately after a record's last request
+and at round 100. (a,b) Each row partitions $500$ mutable records.
+Darker cells indicate larger counts. (c,d) For full tuning with
+review, the denominator is the number of immediate misses within
+each round group and review category. Points show the fraction that
+matched at the end. Diamonds indicate at least one later review and
+circles indicate none. Data from \texttt{paired.csv}
+and \texttt{review\_exposure.csv}.}
+\label{fig:seqpaired}
+\end{figure}
+
+\paragraph{Paired final requests.}
+We paired the prediction immediately after each mutable record's
+second request (rounds 51--100) with the prediction at round 100,
+when the requested label was still the same. We chose this analysis
+after the runs. With full tuning and review on $3$B, only $15$ of
+the $326$ final matches also matched immediately. The other $311$
+matched only at the end (Figure~\ref{fig:seqpaired}). On $1$B these
+counts were $17$ and $275$ out of $292$. One further $1$B record
+matched only immediately. Two observations cannot establish continuous
+retention or when an answer first became correct.
+
+We grouped immediate misses by later review exposure. Among immediate
+misses on $3$B, $237/270$ records sampled again and $74/215$ never
+sampled again matched at the end. On $1$B the counts were $216/266$
+and $59/216$. Earlier requests had more chances for review. The
+association held in each ten-round group, though some were small.
+For example, only nine of $98$ misses in the last ten rounds on $3$B
+were sampled again. The groups share one training trajectory per model
+and cannot isolate the effect of reviewing an individual record.
+
+\paragraph{Transfer and control prompts.}
+For each record we generated two rewordings, changed one digit of its
+identifier and asked about a different field of the original identifier.
+We added $100$ unrelated prompts. The base models already matched $10$
+and $6$ final targets on the $2{,}000$ rewordings. A new match requires
+a base prediction that missed that target. Figure~\ref{fig:seqspecificity}
+separates the three control groups because their sizes differ tenfold.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/fig-stream-specificity.pdf}
+\caption{Final predictions compared with the unmodified model.
+Diamonds, circles and squares show top-token disagreement on
+$1{,}000$ one-digit neighbours, $1{,}000$ other fields and $100$
+unrelated prompts, respectively. Triangles show new target matches as
+a percentage of all $2{,}000$ rewordings. The three exact routing
+methods coincide at zero. The controls have no assigned target.
+Data from \texttt{probe\_types.csv}.}
+\label{fig:seqspecificity}
+\end{figure}
+
+\paragraph{Changes during sequential editing.}
+For each control we took the largest absolute difference across
+$65{,}536$ logits between the initial fit and round 100
+(Figure~\ref{fig:seqdrift}). For full tuning on $1$B the median was
+$23.69$ without review and $14.88$ with review. On $3$B the medians
+were $46.69$ and $46.07$ despite the gain in fixed-record retention.
+This exploratory statistic is sensitive to uniform offsets, which
+cancel in the softmax. It measures neither probability nor accuracy.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/fig-stream-drift.pdf}
+\caption{Empirical cumulative distributions of the largest absolute
+logit change per control from the fitted state to round 100. The
+vertical axis gives the percentage of $2{,}100$ controls at or below
+each threshold, tabulated every $0.25$ logit units. Markers give
+medians calculated before grouping. Horizontal scales differ by
+model. All three exact routing methods had zero change on every
+control and are omitted. Data from \texttt{distribution.csv}
+and \texttt{drift.csv}.}
+\label{fig:seqdrift}
+\end{figure}
+
+\paragraph{Evaluation and reversal.}
+After each round we probed the current ten records, the previous ten
+(ten extra fixed records in round 1) and ten fixed sentinels. We
+checked all records and controls at rounds 0, 10, 25, 50, 75 and
+100, and rewordings at 0 and 100. We restored the fitted state and then the base model.
+At each step we compared digests of the full score arrays across
+$5{,}100$ prompts to the corresponding reference. This check covers
+in-memory restoration of the entire sequence. We did not test optimizer
+recovery, selective deletion or persistence across restarts.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\setlength{\tabcolsep}{4.6pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Model & Method & Fit (s) & Updates (s) & Undo (ms) & GPU (GiB) \\
+\midrule
+1B & Direct HLM5 & 10.67 & 2.621 & 0.073 & 6.28 \\
+ & + synthesis & 9.10 & 2.761 & 0.074 & 7.28 \\
+ & Static bias & 1.96 & 0.036 & 0.070 & 5.29 \\
+ & Last block & 19.69 & 0.548 & 86.445 & 6.23 \\
+ & Last + review & --- & 1.266 & 85.610 & --- \\
+ & Full tuning & 59.24 & 8.275 & 767.431 & 17.92 \\
+ & Full + review & --- & 23.079 & 748.469 & --- \\
+\midrule
+3B & Direct HLM5 & 17.43 & 3.164 & 0.071 & 12.83 \\
+ & + synthesis & 20.83 & 5.775 & 0.075 & 14.20 \\
+ & Static bias & 8.35 & 0.036 & 0.071 & 11.47 \\
+ & Last block & 20.79 & 0.916 & 112.248 & 13.08 \\
+ & Last + review & --- & 2.004 & 114.095 & --- \\
+ & Full tuning & 131.74 & 18.950 & 1792.362 & 42.77 \\
+ & Full + review & --- & 54.196 & 1845.186 & --- \\
+\bottomrule
+\end{tabular}
+\caption{One synchronized wall-clock measurement per run. The updates column
+covers all $100$ rounds. Undo measures restoration of the fitted state.
+GPU gives peak allocated device memory during the initial fit.
+Dashes indicate a shared initial fit. Data from \texttt{costs.csv}.}
+\label{tab:seqcost}
+\end{table}
+
+\paragraph{Timing boundaries.}
+Table~\ref{tab:seqcost} excludes loading, tokenization, evaluation
+and durable storage. Fit includes preparation of the training records.
+The timings describe one run per configuration. Differences in
+caching, warm-up and system load limit comparisons. These measurements
+cannot establish a general speed ratio or energy cost.
+
+\clearpage
 
 \begin{thebibliography}{99}
 \small

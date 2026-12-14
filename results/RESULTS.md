@@ -1,3 +1,7 @@
+# Sequential study in paper version 1.2.0
+
+The [paper](../paper/hlm5-paper.pdf) reports 1,000 sequential requests on the Qriton HLM5 1B and 3B models in FP32. The [aggregate tables and plotting script](../paper/v1.2.0/hlm5-sequential-supplement.zip) accompany Section 8.10 and Appendix E. The Qriton 3B study is separate from the earlier BF16 portability test below.
+
 # E7 frozen-public-3B portability — valid scientific FAIL
 
 Date: 2026-08-10 · Trunk: pinned
@@ -51,14 +55,12 @@ prompts. 95% bootstrap CIs over facts; McNemar exact paired test.
 | FT-L (last-block, constrained) | 1.000 | 0.847 [0.76, 0.93] | 0.752 [0.70, 0.80] |
 | RAG (oracle in context) | 0.667 | 0.375 [0.24, 0.53] | 0.531 [0.49, 0.56] |
 
-**Central result (reviewer question "is it just a logit bias?"):** McNemar paired
-test, HLM5 vs static logit-bias on paraphrase generalization — 15 trials flip for
-HLM5 only, **0** for the bias only (15/15 discordant favor HLM5), two-sided
-**p = 6e-05**. Same gate, so the comparison is exactly paired: the additive
-pre-head read strictly dominates a target-logit bump on generalization. HLM5 also
-dominates the locality/generalization frontier relative to fine-tuning, which
-buys generalization only by collapsing locality (FT-full 0.118, FT-L 0.752 vs
-HLM5 0.949).
+On the 24 GPT-2 facts, the additive read and the static bias used the
+same gate. Of 72 paraphrase trials, 15 were matches only for HLM5 and
+none only for the bias (paired McNemar p = 0.00006). The full and
+last-block fine-tuning runs matched more paraphrases and preserved fewer
+control predictions. The separate ROME point estimates used 12 facts for
+EasyEdit and 18 for the alternative implementation.
 
 ### On-trunk replication (frozen HLM5 1B, `run_1b_table_row.py` -> `hlm5_1b_table_row.json`)
 
@@ -79,25 +81,30 @@ facts, EasyEdit ROME/MEMIT.
 
 ### Faithful pipeline on 1B (`run_1b_faithful.py` -> `hlm5_1b_faithful.json`)
 
-Real pipeline: ZCA whitening, EditableHLM5Memory (degree-5, temp 0.10), all facts
-injected (multi-slot), auto-boost, deployed gate thresh 0.95. Neutral (non-injected)
-controls for locality.
+The frozen 1B trunk uses 17 facts in one memory with ZCA whitening,
+degree 5, temperature 0.10 and a gate threshold of 0.95. The HLM5 rows below
+come from hlm5_1b_faithful_certdosed.json. The two comparisons come from
+hlm5_1b_faithful.json.
 
-| Method (1B, deployed gate 0.95) | Efficacy | Generalization | Locality |
-| --- | ---: | ---: | ---: |
-| HLM5 (additive read) | 0.529 | 0.020 | 1.000 |
-| Static logit-bias (same gate) | 1.000 | 0.020 | 1.000 |
-| RAG (oracle) | 0.294 | 0.176 | 0.507 |
+| Method | Exact targets | Paraphrase match rate | Control preservation |
+| --- | ---: | ---: | --- |
+| HLM5, common strength | 9/17 | 0.020 | 8/8 full logit vectors |
+| HLM5, certified strengths | 13/17 | 0.020 | 8/8 full logit vectors |
+| HLM5, certified strengths and synthesis | 15/17 | 0.020 | 8/8 full logit vectors |
+| Static logit bias, same gate | 17/17 | 0.020 | 8/8 top predictions |
+| Retrieval with the fact in context | 5/17 | 0.176 | 0.507 mean top prediction agreement |
 
-**Paraphrase gate-fire rate = 0.00.** The degree-5 gate at 0.95 needs cos~0.99 to
-fire, so it NEVER fires on paraphrases -> HLM5 is strictly exact-key (generalization
-0.02 = same as logit-bias, McNemar p=1.0) with PERFECT locality (1.000). The GPT-2
-generalization advantage was an artifact of the loose cos>=0.40 gate, NOT a property
-of the additive read. Honest synthesis: the additive read is mechanistically richer
-than a logit patch (visible only at a loose gate), but the deployed conservative
-gate forgoes that for precision. The value vs fine-tuning is the real story:
-FT generalizes (0.89) but wrecks locality (0.12) and needs gradients; deployed HLM5
-is zero-gradient, perfect-locality, exact-key, reachability-certified.
+**Correction in v1.2.0.** Each HLM5 configuration was tested on eight
+distinct controls that contributed to whitening. The archived analysis
+repeated a single aggregate value across the 17 facts. The static bias
+comparison also reused the same eight controls and recorded only the top
+prediction. Disregard the resulting zero-width locality intervals in the
+archived JSON files. Retrieval varied the prepended fact and reports a
+mean over those contexts.
+
+The gate stayed closed on all 51 paraphrases. HLM5 and the static bias
+each matched the target once there. No edit was responsible for that
+match. Generalization to fresh prompts requires a separate evaluation.
 
 *Reference EasyEdit ROME runs on this box after bypassing its multimodal import
 chain (neutralize torchaudio, stub LLM-API clients zhipuai/dashscope/vllm/anthropic/
@@ -166,12 +173,14 @@ final number.
 
 ## Gate ROC / collision (`run_1b_gate_roc.py` -> `gate_roc.json`)
 
-1B trunk, whitened degree-5 gate, 12 capital facts injected. Max gate score by
-probe category: exact_key 1.000 (all), paraphrase 0.000, same-subject/other-relation
-0.000, typo 0.000, random_heldout 0.000. PERFECTLY SEPARABLE (exact-min 1.0 vs
-off-target-max 0.0); any tau in (0,1) -> zero collisions, unbounded margin. So
-whole-sequence locality is a MEASURED property, not just the hard-gate tautology.
-Flip side = brittleness: typo/paraphrase of the key also score 0.0 (exact-key only).
+The separate gate test used 12 exact keys, 24 paraphrases, 36 questions
+about other relations, 24 typos and eight generic calibration prompts.
+The archived field random_heldout refers to those eight prompts used in
+whitening. At each of the seven tested thresholds (0.05, 0.10, 0.20,
+0.40, 0.60, 0.80 and 0.95), the gate opened on 12/12 keys and 0/92
+other prompts. The archived score summary rounds to four decimals.
+A printed zero can represent a positive score. The result covers the
+tested prompts at their final position and the seven measured settings.
 
 ## Sequential-edit stream (`run_seq_edit_stream.py` -> `seq_edit_stream.json`)
 
@@ -181,3 +190,15 @@ latency ~2.3 ms/query, ~0.2 ms/inject up to 1024 slots. NOT paper-grade: create_
 head-reachable at synthetic-entity hiddens) + a real softmax read-dilution effect at
 large K (own-slot weight drops e.g. 0.997@K64 -> 0.956@K1024). Needs a controlled
 reachable-target-per-fact redesign before the efficacy numbers can be reported.
+
+## Figure corrections for the 1B experiments
+
+Figure 4 uses the archived interval for token 2333 and the recorded
+competitor coefficients for token 267. Figure 6 uses the per-target
+observations for 941 reachable targets. The difference of the two median
+margins is 17.31 logits. The median paired difference is 17.29 logits.
+
+Figure 10 shows 9, 13 and 15 successes on the same 17 facts. After the
+direct edit, facts 2, 5, 9 and 16 remained unsuccessful. Synthesis then
+recovered facts 5 and 16. The separate 40-target readout test uses
+different examples and a different evaluation protocol.

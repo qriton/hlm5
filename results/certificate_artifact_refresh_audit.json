@@ -455,7 +455,7 @@
       "registered_commit": null,
       "registered_lineage": null,
       "registered_sha256": null,
-      "sha256": "c72b01817042b65fff8f667ed0d181cf2704aecd84a2bb62a6edea75f3d9ec51"
+      "sha256": "3d6da6a68487faf2993e4263e8bd55c558fc0113e80bbb7b6efd61f516205ceb"
     },
     {
       "bytes_match_registered_lineage": false,
@@ -464,7 +464,7 @@
       "registered_commit": null,
       "registered_lineage": null,
       "registered_sha256": null,
-      "sha256": "8d986aed663ae0e8c547c1404bbb1f83f1ce4ef6ed1eb5ccf0eae615aa14d50e"
+      "sha256": "9d291b99c385b255882dd8176dd522834f428901387508dbbbc4428f40a0514f"
     },
     {
       "bytes_match_registered_lineage": false,
@@ -473,7 +473,7 @@
       "registered_commit": null,
       "registered_lineage": null,
       "registered_sha256": null,
-      "sha256": "39eb72ca80d02f8dda696dfa3bf59e787415df2463d385422447417aa9e0f595"
+      "sha256": "9bc64f323b2c5fa028f6b74c17d428e3a1b006f9e28d8e01e545de06058de1ce"
     },
     {
       "bytes_match_registered_lineage": false,
@@ -482,7 +482,7 @@
       "registered_commit": null,
       "registered_lineage": null,
       "registered_sha256": null,
-      "sha256": "9a19ef04d75e2ca4ae034bdc194596abb40d36638082d616f3fdbbd61451e234"
+      "sha256": "5ee17774a627cb86c23da4c0282ab9e924c320ec591bb7aff01ba0f1d2db36ed"
     },
     {
       "bytes_match_registered_lineage": false,
@@ -491,12 +491,12 @@
       "registered_commit": null,
       "registered_lineage": null,
       "registered_sha256": null,
-      "sha256": "ca100e6efeccbe3ff7df9be918fd905e97ec77fd1a8ef17571aa2a978c720099"
+      "sha256": "2553f782f70a3be63e6be17b1f2b098e72168ebad85a6fb0ebd1c2bfc122def3"
     }
   ],
   "existing_verifier": {
     "path": "scripts/verify_artifacts.py",
-    "sha256": "f530739589b2fec22c9c6769db68dfd3d1e519d7525721896a582085b4ad2b5a"
+    "sha256": "7405733796fa003690c718a30c047546da4e99a31d7cd886dab96916aaadb24d"
   },
   "hardening_commit": "a485c31fe4fd079363701c0ea21fe8878f01e878",
   "initial_release_commit": "e2451b2213bb00e59903b4e4e89a8e6c59bd8584",

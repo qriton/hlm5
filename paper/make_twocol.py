@@ -33,16 +33,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # --- Float placement map ----------------------------------------------------
 # Page-spanning floats: starred environment, artwork at \textwidth.
 STAR = {
+    "tab:sequence", "tab:seqcost", "fig:seqtrajectory", "fig:seqsynth",
+    "fig:seqpaired", "fig:seqspecificity", "fig:seqdrift",
     # figures that span both columns
-    "fig:pipeline", "fig:arch", "fig:envmultikey", "fig:frontier", "fig:certdosed",
+    "fig:pipeline", "fig:arch", "fig:envmultikey", "fig:gate", "fig:frontier", "fig:certdosed",
     # data / paragraph tables too wide for a single column
     "tab:crosswalk", "tab:beyondargmax", "tab:main", "tab:notax", "tab:energylang",
-    "tab:energyops", "tab:ksweep", "tab:gpt2", "tab:certpredict", "tab:trunk",
+    "tab:energyops", "tab:ksweep", "tab:gpt2", "tab:certpredict", "tab:certconfirm", "tab:trunk",
     "tab:governance", "tab:certpredict18", "app:facts",
 }
 # Column-width floats: plain environment, artwork at \columnwidth.
 COLUMN = {
-    "fig:headgeom", "fig:reach", "fig:betastar", "fig:gate", "fig:notax",
+    "fig:headgeom", "fig:reach", "fig:betastar", "fig:notax",
     "fig:certpredictfig",
     "tab:envelope",
 }
@@ -70,10 +72,10 @@ EQUATION_FIXES = [
         "\\begin{equation}\n"
         "W_0' = W_0 + \\tfrac{\\alpha}{r}\\,BA,\\quad B\\in\\R^{d\\times r},\\ A\\in\\R^{r\\times k},\\ r\\ll\\min(d,k).\n"
         "\\end{equation}",
+        "{\\small\n"
         "\\begin{equation}\n"
-        "\\small\n"
         "W_0' = W_0 + \\tfrac{\\alpha}{r}\\,BA,\\quad B\\in\\R^{d\\times r},\\ A\\in\\R^{r\\times k},\\ r\\ll\\min(d,k).\n"
-        "\\end{equation}",
+        "\\end{equation}\n}",
     ),
     # eq:score, gated kernel score -- 5.4pt overfull; mild -> \small.
     (
@@ -81,11 +83,11 @@ EQUATION_FIXES = [
         "s_i(q)=\\text{active}_i\\cdot\\relu(\\alpha_i)\\cdot\\max\\!\\big(0,\\cos(q,k_i)\\big)^{\\kappa},\\qquad \\kappa=5,\n"
         "\\label{eq:score}\n"
         "\\end{equation}",
+        "{\\small\n"
         "\\begin{equation}\n"
-        "\\small\n"
         "s_i(q)=\\text{active}_i\\cdot\\relu(\\alpha_i)\\cdot\\max\\!\\big(0,\\cos(q,k_i)\\big)^{\\kappa},\\qquad \\kappa=5,\n"
         "\\label{eq:score}\n"
-        "\\end{equation}",
+        "\\end{equation}\n}",
     ),
     # eq:hook, gate + write -- 87.3pt overfull; natural break before the
     # \qquad separating the gate definition from the write/readout update.
@@ -176,6 +178,7 @@ def _build_banner(src: str) -> str:
     author = re.search(r"\\author\[1\]\{([^}]*)\}", src).group(1).strip()
     affil = re.search(r"\\affil\[1\]\{(.*?)\}\s*\n", src, re.S).group(1).strip()
     abstract = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", src, re.S).group(1).strip()
+    version = next((line[6:-1] for line in src.splitlines() if line.startswith("\\date{")), "")
     author_line = f"{author} \\quad {affil}"
     # Note: size switches close with \par *inside* the group (correct baseline
     # for the enlarged font) and inter-block spacing uses \vspace, not
@@ -186,6 +189,7 @@ def _build_banner(src: str) -> str:
         "{\\LARGE\\bfseries " + title + "\\par}\n"
         "\\vspace{0.6em}\n"
         "{\\large " + author_line + "\\par}\n"
+        "{" + version + "\\par}\n"
         "\\vspace{1.2em}\n"
         "\\end{center}\n"
         "\\begin{center}\\begin{minipage}{0.93\\textwidth}\n"
@@ -215,6 +219,11 @@ def _transform_float(m: re.Match) -> str:
             f"defaulting to {'starred' if star else 'column'}\n"
         )
 
+    if label in {"fig:seqpaired", "fig:seqspecificity", "fig:seqdrift", "tab:seqcost"}:
+        width = ("0.84" if label=="fig:seqpaired" else "0.90") + "\\textwidth"
+        optarg = "[t]"
+        if label == "tab:seqcost":
+            inner = inner.replace(r"\centering\small",r"\centering\footnotesize")
     inner = _INCLUDE_RE.sub(lambda g: f"\\includegraphics[width={width}]{{{g.group(1)}}}", inner)
     envout = env + "*" if star else env
     return f"\\begin{{{envout}}}{optarg}{inner}\\end{{{envout}}}"

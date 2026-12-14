@@ -1,21 +1,24 @@
 cff-version: 1.2.0
-message: "If you use this software or the paper, please cite it as below."
+message: "Please cite the paper using the version-specific DOI below."
 title: "Certified Knowledge Editing: Closed-Form Reachability Guarantees for Additive Edits to a Frozen Language Model"
 authors:
   - family-names: Dima
     given-names: Marius
     affiliation: Qriton
 license: BUSL-1.1
-date-released: "2026-07-08"
+version: "1.2.0"
+date-released: "2026-12-14"
 doi: 10.5281/zenodo.21258598
 url: "https://github.com/qriton/hlm5"
 preferred-citation:
-  type: article
+  type: generic
   title: "Certified Knowledge Editing: Closed-Form Reachability Guarantees for Additive Edits to a Frozen Language Model"
   authors:
     - family-names: Dima
       given-names: Marius
       affiliation: Qriton
   year: 2026
-  doi: 10.5281/zenodo.21258598
-  notes: "arXiv identifier to be added on submission; see RELEASING.md"
+  doi: 10.5281/zenodo.25190346
+  version: "1.2.0"
+  date-released: "2026-12-14"
+  notes: "Preprint"
